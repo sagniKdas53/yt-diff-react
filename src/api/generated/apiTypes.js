@@ -427,6 +427,7 @@
     } | null),
     "itemsIndexed": (number | null),
     "startedAt": number,
+    "held"?: boolean,
   }>,
   "listings": Array<{
     "id": string,
@@ -443,6 +444,7 @@
     } | null),
     "itemsIndexed": (number | null),
     "startedAt": number,
+    "held"?: boolean,
   }>,
 }} QueuestatusResponse
  */
@@ -494,8 +496,8 @@
 
 /**
  * @typedef {{
-  "id": string,
-  "action": ("pause" | "resume" | "cancel"),
+  "id"?: string,
+  "action": ("pause" | "resume" | "cancel" | "move-up" | "move-down" | "move-top" | "move-bottom" | "pause-all" | "resume-all"),
 }} JobactionRequest
  */
 
@@ -503,10 +505,11 @@
  * @typedef {{
   "status": "success",
   "id": string,
-  "action": ("pause" | "resume" | "cancel"),
-  "outcome": ("paused" | "resumed" | "cancelled" | "not-allowed" | "not-found"),
+  "action": ("pause" | "resume" | "cancel" | "move-up" | "move-down" | "move-top" | "move-bottom" | "pause-all" | "resume-all"),
+  "outcome": ("paused" | "resumed" | "cancelled" | "moved" | "not-allowed" | "not-found"),
   "partialDeleted": (boolean | null),
   "detail"?: string,
+  "count"?: number,
 }} JobactionResponse
  */
 
