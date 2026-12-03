@@ -853,10 +853,13 @@ describe("VideoPlayer Component (Desktop)", () => {
       expect(marks).toHaveLength(2);
       // 45 s and 132 s of a 180 s file, positioned as the fractions of the
       // bar they are.
-      expect([...marks].map((mark) => mark.style.left)).toEqual([
-        "25%",
-        `${(132 / 180) * 100}%`,
-      ]);
+      // Compared as numbers: jsdom, like browsers, serializes a percentage
+      // to six significant digits ("73.3333%"), not the full float.
+      const lefts = [...marks].map((mark) => mark.style.left);
+      expect(lefts.every((left) => left.endsWith("%"))).toBe(true);
+      const [first, second] = lefts.map((left) => parseFloat(left));
+      expect(first).toBe(25);
+      expect(second).toBeCloseTo((132 / 180) * 100, 3);
     });
 
     Object.defineProperty(video, "currentTime", { value: 60, writable: true });
