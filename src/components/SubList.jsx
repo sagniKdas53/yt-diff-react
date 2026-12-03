@@ -525,6 +525,23 @@ function SubList({
     });
   }
 
+  /** The card's download icon, for a row with no file: queues that one video. */
+  const queueOne = useCallback(
+    (index) => {
+      const item = items.at(index);
+      const url = item?.video_metadatum?.videoUrl;
+      if (!url) return Promise.resolve([]);
+      return queueDownloads([
+        {
+          url,
+          playlistUrl: loadedPlayList,
+          positionInPlaylist: item.positionInPlaylist || 0,
+        },
+      ]);
+    },
+    [items, loadedPlayList, queueDownloads],
+  );
+
   const getFileAndDownload = useCallback(
     async (saveDirectory, fileName) => {
       if (!fileName) {
@@ -926,6 +943,7 @@ function SubList({
                     onDeleteDownloaded={handleDeleteDownloaded}
                     onDeleteDB={handleDeleteDB}
                     onDownloadFile={getFileAndDownload}
+                    onQueueDownload={queueOne}
                   />
                 </Grid>
               );

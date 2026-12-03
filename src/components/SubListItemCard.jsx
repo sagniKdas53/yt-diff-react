@@ -22,6 +22,7 @@ import { PlaylistRemove as PlaylistRemoveIcon } from "@mui/icons-material";
 import { DeleteSweep as DeleteSweepIcon } from "@mui/icons-material";
 import { DeleteForever as DeleteForeverIcon } from "@mui/icons-material";
 import { FileDownload as FileDownloadIcon } from "@mui/icons-material";
+import { CloudDownloadOutlined as CloudDownloadOutlinedIcon } from "@mui/icons-material";
 import { Queue as QueueIcon } from "@mui/icons-material";
 import { CloudSync as CloudSyncIcon } from "@mui/icons-material";
 import { Shield as ShieldIcon } from "@mui/icons-material";
@@ -103,6 +104,8 @@ function formatExpiry(botExpiresAt) {
  * @property {(id: string) => void} onDeleteDownloaded
  * @property {(id: string) => void} onDeleteDB
  * @property {(saveDirectory: string, fileName: string) => void} onDownloadFile
+ * @property {(index: number) => (void | Promise<unknown>)} [onQueueDownload]
+ *   Queues this one video, for a row with no file yet.
  */
 
 /**
@@ -131,6 +134,7 @@ const SubListItemCard = memo(
     onDeleteDownloaded,
     onDeleteDB,
     onDownloadFile,
+    onQueueDownload,
   }) {
     const theme = useTheme();
     /** @type {RowMeta} */
@@ -181,6 +185,24 @@ const SubListItemCard = memo(
       serverExpiry && serverExpiry !== keptExpiry
         ? formatExpiry(serverExpiry)
         : null;
+
+    // Between the click and the queue state arriving, the icon would still
+    // look pressable, and a second click would queue the video twice.
+    const [queueing, setQueueing] = useState(false);
+    const queueInFlightRef = useRef(false);
+    const queueThis = async () => {
+      if (!onQueueDownload || queueInFlightRef.current) return;
+      queueInFlightRef.current = true;
+      setQueueing(true);
+      try {
+        await onQueueDownload(index);
+      } finally {
+        queueInFlightRef.current = false;
+        setQueueing(false);
+      }
+    };
+    const queueDisabled =
+      !onQueueDownload || queueing || isQueued || isActivelyDownloading;
 
     const [syncing, setSyncing] = useState(false);
     // `syncing` state alone does not close the gap between a click and the
@@ -456,23 +478,44 @@ const SubListItemCard = memo(
                 </IconButton>
               </Tooltip>
             )}
-            <Tooltip title="Download file">
-              <IconButton
-                onClick={() =>
-                  onDownloadFile(
-                    meta.saveDirectory ?? playlistDirectory,
-                    meta.fileName,
-                  )
+            {meta.downloadStatus ? (
+              <Tooltip title="Download file">
+                <IconButton
+                  onClick={() =>
+                    onDownloadFile(
+                      meta.saveDirectory ?? playlistDirectory,
+                      meta.fileName,
+                    )
+                  }
+                  aria-label="download file"
+                  size="large"
+                >
+                  <FileDownloadIcon color="success" sx={{ pt: 0.3 }} />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <Tooltip
+                title={
+                  isActivelyDownloading
+                    ? "Downloading"
+                    : isQueued
+                      ? "Queued"
+                      : "Queue download"
                 }
-                aria-label="download file"
-                size="large"
               >
-                <FileDownloadIcon
-                  color={meta.downloadStatus ? "success" : "disabled"}
-                  sx={{ pt: 0.3 }}
-                />
-              </IconButton>
-            </Tooltip>
+                {/* A disabled button fires no events, so the tooltip hangs off a wrapper. */}
+                <span>
+                  <IconButton
+                    onClick={() => void queueThis()}
+                    disabled={queueDisabled}
+                    aria-label="queue download"
+                    size="large"
+                  >
+                    <CloudDownloadOutlinedIcon sx={{ pt: 0.3 }} />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
             {partialChip && (
               <Tooltip title="Fetch missing extras">
                 <IconButton
@@ -543,6 +586,7 @@ SubListItemCard.propTypes = {
   onDeleteDownloaded: PropTypes.func.isRequired,
   onDeleteDB: PropTypes.func.isRequired,
   onDownloadFile: PropTypes.func.isRequired,
+  onQueueDownload: PropTypes.func,
 };
 
 export default SubListItemCard;

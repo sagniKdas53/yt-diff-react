@@ -130,4 +130,20 @@ describe("SubList Component (Desktop)", () => {
       },
     ]);
   });
+
+  test("a card's download icon queues that one video in the open playlist", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse(mockSubListResponse));
+    renderSubList();
+    await screen.findByText("Video Song Two");
+    fireEvent.click(screen.getByRole("button", { name: "queue download" }));
+    await waitFor(() =>
+      expect(contexts.download.queueDownloads).toHaveBeenCalledWith([
+        {
+          url: "https://youtube.com/watch?v=2",
+          playlistUrl: "https://youtube.com/playlist?list=best",
+          positionInPlaylist: 2,
+        },
+      ]),
+    );
+  });
 });
