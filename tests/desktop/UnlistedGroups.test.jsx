@@ -370,4 +370,46 @@ describe("PlayList in Unlisted mode", () => {
       expect(body.origin).toBe("auto");
     }
   });
+
+  test("the Add button and the mobile Add hook still open the Add dialog", async () => {
+    routeFetch();
+    const mobileAddDialogRef = { current: null };
+    renderWithContexts(
+      <PlayList
+        setPlayListUrl={vi.fn()}
+        playListUrl={UNLISTED}
+        reFetch="r"
+        setReFetch={vi.fn()}
+        setSubListIndex={vi.fn()}
+        tableContainerHeight="500px"
+        rowsPerPageSubList={8}
+        setRowsPerPageSubList={vi.fn()}
+        playListIndex={0}
+        setPlayListIndex={vi.fn()}
+        mobileAddDialogRef={mobileAddDialogRef}
+        unlistedMode
+        onOpenUnlistedGroup={vi.fn()}
+      />,
+      { contexts: makeContexts() },
+    );
+    await screen.findByText("Channel 1");
+    fireEvent.click(screen.getByRole("button", { name: "action" }));
+    expect(await screen.findByLabelText("Url List")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByLabelText("Url List")).toBeNull());
+
+    expect(mobileAddDialogRef.current).toBeTypeOf("function");
+    act(() => mobileAddDialogRef.current());
+    expect(await screen.findByLabelText("Url List")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Url List"), {
+      target: { value: "https://example.com/v/1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() =>
+      expect(bodiesFor("/list").at(-1)).toMatchObject({
+        urlList: ["https://example.com/v/1"],
+        monitoringType: "N/A",
+      }),
+    );
+  });
 });
