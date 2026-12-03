@@ -44,7 +44,12 @@ import { ApiError } from "../api/client.js";
 import JobDrawer from "./JobDrawer.jsx";
 import { useApiClient } from "../hooks/useApiClient.js";
 
-export default function Navigation({ themeSwitcher, theme, setPlayListUrl }) {
+export default function Navigation({
+  themeSwitcher,
+  theme,
+  setPlayListUrl,
+  unlistedMode = false,
+}) {
   const { token, setToken, logout } = useContext(AuthContext);
   const { connectionId, setConnectionId } = useContext(SocketContext);
   const { setSnack, addNotification } = useContext(NotificationContext);
@@ -150,6 +155,7 @@ export default function Navigation({ themeSwitcher, theme, setPlayListUrl }) {
                 onClick={() => setPlayListUrl("None")}
                 sx={{ minWidth: "auto", p: { xs: 0.5, sm: 1 } }}
                 aria-label="Unlisted"
+                aria-pressed={unlistedMode}
               >
                 <ListAltIcon />
                 <Typography
@@ -313,6 +319,7 @@ Navigation.propTypes = {
   themeSwitcher: PropTypes.func.isRequired,
   theme: PropTypes.bool.isRequired,
   setPlayListUrl: PropTypes.func.isRequired,
+  unlistedMode: PropTypes.bool,
 };
 
 function NotificationDrawer({ connectionId, badgeColor }) {

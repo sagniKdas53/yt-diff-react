@@ -13,8 +13,10 @@ describe("Nav Component (Desktop)", () => {
 
   let contexts;
 
-  const renderNav = () =>
-    renderWithContexts(<Navigation {...defaultProps} />, { contexts });
+  const renderNav = (props = {}) =>
+    renderWithContexts(<Navigation {...defaultProps} {...props} />, {
+      contexts,
+    });
 
   beforeEach(() => {
     // Routed by URL rather than filled from a queue of one-off values: the
@@ -84,6 +86,20 @@ describe("Nav Component (Desktop)", () => {
     fireEvent.click(unlistedBtn);
 
     expect(defaultProps.setPlayListUrl).toHaveBeenCalledWith("None");
+  });
+
+  test("the UNLISTED button is marked pressed in Unlisted mode", () => {
+    const { unmount } = renderNav();
+    expect(screen.getByRole("button", { name: /Unlisted/i })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    unmount();
+    renderNav({ unlistedMode: true });
+    expect(screen.getByRole("button", { name: /Unlisted/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   test("toggles theme mode and saves in localStorage", () => {

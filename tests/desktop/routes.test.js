@@ -12,7 +12,10 @@ import {
 const PLAYLIST = "https://www.youtube.com/playlist?list=PLabc123";
 const VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1s";
 
-/** A full route, so a test only has to name the fields it is about. */
+/**
+ * A full route, so a test only has to name the fields it is about. The
+ * Unlisted list is always Unlisted mode, so that is its default.
+ */
 const route = (partial) => ({
   playlistUrl: NO_PLAYLIST,
   videoUrl: null,
@@ -21,6 +24,11 @@ const route = (partial) => ({
   videoPage: 0,
   videoPageSize: DEFAULT_VIDEO_PAGE_SIZE,
   startAt: 0,
+  unlistedMode: false,
+  view: null,
+  saved: null,
+  filter: {},
+  ...(partial.playlistUrl === UNLISTED ? { unlistedMode: true } : {}),
   ...partial,
 });
 
@@ -45,7 +53,9 @@ describe("the URL grammar", () => {
 
   test("the unlisted view has its own name rather than a sentinel", () => {
     expect(formatRoute(route({ playlistUrl: UNLISTED }))).toBe("#/unlisted");
-    expect(parseRoute("#/unlisted")).toEqual(route({ playlistUrl: UNLISTED }));
+    expect(parseRoute("#/unlisted")).toEqual(
+      route({ playlistUrl: UNLISTED, unlistedMode: true }),
+    );
   });
 
   test("the sentinels are not reachable as literal playlist names", () => {
@@ -204,5 +214,85 @@ describe("the URL grammar", () => {
     for (const original of routes) {
       expect(parseRoute(formatRoute(original))).toEqual(original);
     }
+  });
+});
+
+describe("Unlisted mode in the URL", () => {
+  test("#/unlisted opens Unlisted mode on All unlisted", () => {
+    const parsed = parseRoute("#/unlisted");
+    expect(parsed.unlistedMode).toBe(true);
+    expect(parsed.playlistUrl).toBe(UNLISTED);
+    expect(parsed.view).toBeNull();
+    expect(parsed.filter).toEqual({});
+  });
+
+  test("an old Unlisted link still opens", () => {
+    // The shapes the bot has sent: bare, with a video, and with a page.
+    for (const link of [
+      "#/unlisted",
+      `#/unlisted?v=${encodeURIComponent(VIDEO)}`,
+      "#/unlisted?vp=3",
+      "#/playlist/None",
+    ]) {
+      const parsed = parseRoute(link);
+      expect(parsed.playlistUrl).toBe(UNLISTED);
+      expect(parsed.unlistedMode).toBe(true);
+    }
+    expect(parseRoute(`#/unlisted?v=${encodeURIComponent(VIDEO)}`).videoUrl).toBe(
+      VIDEO,
+    );
+  });
+
+  test("the app opens in playlists mode", () => {
+    expect(parseRoute("").unlistedMode).toBe(false);
+    expect(parseRoute(formatRoute(route({ playlistUrl: PLAYLIST }))).unlistedMode).toBe(
+      false,
+    );
+  });
+
+  test("a group and its filters round-trip through the URL", () => {
+    const original = route({
+      playlistUrl: UNLISTED,
+      unlistedMode: true,
+      view: "archive",
+      saved: false,
+      filter: {
+        site: "youtube",
+        length: "long",
+        year: 2024,
+        month: 3,
+        channel: "acct-1",
+        dateField: "uploaded",
+      },
+      videoPage: 2,
+    });
+    expect(parseRoute(formatRoute(original))).toEqual(original);
+  });
+
+  test("a job-made channel opened from the groups keeps Unlisted mode", () => {
+    const original = route({ playlistUrl: PLAYLIST, unlistedMode: true });
+    expect(formatRoute(original)).toContain("in=unlisted");
+    expect(parseRoute(formatRoute(original))).toEqual(original);
+  });
+
+  test("Unlisted mode with nothing open keeps the groups list", () => {
+    const original = route({ unlistedMode: true });
+    expect(parseRoute(formatRoute(original))).toEqual(original);
+  });
+
+  test("a group and filters are dropped off any other list", () => {
+    const hash = formatRoute(
+      route({ playlistUrl: PLAYLIST, view: "clips", filter: { site: "x" } }),
+    );
+    expect(hash).not.toContain("view=");
+    expect(hash).not.toContain("site=");
+  });
+
+  test("unknown groups and bad filter values are ignored", () => {
+    const parsed = parseRoute("#/unlisted?view=nope&len=huge&year=abc&month=4&saved=2");
+    expect(parsed.view).toBeNull();
+    expect(parsed.saved).toBeNull();
+    // A month means nothing without its year.
+    expect(parsed.filter).toEqual({});
   });
 });

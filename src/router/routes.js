@@ -19,6 +19,11 @@
  *   ...?v=<encoded url>       the player, open on one video
  *   ...?pp=26&ps=10           which page of the playlist list, and its size
  *   ...?vp=4&vs=8             which page of the video list, and its size
+ *   ...?in=unlisted           the left panel lists the Unlisted groups; implied
+ *                             by `#/unlisted`, spelled out on a job-made
+ *                             channel opened from that list
+ *   #/unlisted?view=archive&saved=1&site=youtube
+ *                             one Unlisted group, and the filters on it
  *
  * Playlist and video URLs are the primary keys the backend already uses
  * (`PlaylistMetadata.playlistUrl`, `VideoMetadata.videoUrl`), so they go in
@@ -58,6 +63,39 @@ const PLAYLIST_SIZE_PARAM = "ps";
 const VIDEO_PAGE_PARAM = "vp";
 const VIDEO_SIZE_PARAM = "vs";
 const TIME_PARAM = "t";
+const MODE_PARAM = "in";
+const MODE_UNLISTED = "unlisted";
+const VIEW_PARAM = "view";
+const SAVED_PARAM = "saved";
+
+/** The Unlisted groups `/getsub` can narrow to. Absent means All unlisted. */
+export const UNLISTED_VIEWS = Object.freeze(["inbox", "bot", "clips", "archive"]);
+
+/** Length bands `/getsub` filters on. */
+export const LENGTH_BANDS = Object.freeze([
+  "clip",
+  "short",
+  "medium",
+  "long",
+  "unknown",
+]);
+
+/**
+ * The Unlisted filters, keyed by their name in `/getsub`'s `filter` and mapped
+ * to their name in the URL. Kept short in the URL; the request names are the
+ * backend's.
+ */
+const FILTER_PARAMS = Object.freeze({
+  site: "site",
+  length: "len",
+  year: "year",
+  month: "month",
+  channel: "creator",
+  dateField: "date",
+});
+
+/** No filter. Shared so a route with none compares equal to the default. */
+export const NO_FILTER = Object.freeze({});
 
 /**
  * @typedef {Object} Route
@@ -68,6 +106,23 @@ const TIME_PARAM = "t";
  * @property {number} videoPage - Zero-based page of the video list.
  * @property {number} videoPageSize - Rows per page in the video list.
  * @property {number} startAt - Seconds into the video the player opens at.
+ * @property {boolean} unlistedMode - The left panel lists the Unlisted groups
+ *   instead of the playlists.
+ * @property {?string} view - The Unlisted group open: one of `UNLISTED_VIEWS`,
+ *   or null for All unlisted. Only with `playlistUrl === UNLISTED`.
+ * @property {?boolean} saved - Archive's split: true saved, false links only,
+ *   null both.
+ * @property {UnlistedFilter} filter - The filters on the open Unlisted group.
+ */
+
+/**
+ * @typedef {Object} UnlistedFilter
+ * @property {string} [site]
+ * @property {string} [length]
+ * @property {number} [year]
+ * @property {number} [month]
+ * @property {string} [channel]
+ * @property {"uploaded"} [dateField] - Absent means the added date.
  */
 
 /** Where an empty, unrecognised or malformed location lands. */
@@ -79,6 +134,10 @@ export const ROOT_ROUTE = Object.freeze({
   videoPage: 0,
   videoPageSize: DEFAULT_VIDEO_PAGE_SIZE,
   startAt: 0,
+  unlistedMode: false,
+  view: null,
+  saved: null,
+  filter: NO_FILTER,
 });
 
 /** `decodeURIComponent` throws on a lone `%`; a bad link is not a crash. */
@@ -138,6 +197,43 @@ function readPagination(search) {
 }
 
 /**
+ * Reads the Unlisted group and its filters. Anything unrecognised is dropped
+ * rather than passed to the backend, which would reject the whole request.
+ */
+function readUnlisted(params) {
+  const rawView = params.get(VIEW_PARAM);
+  const view = UNLISTED_VIEWS.includes(rawView ?? "") ? rawView : null;
+  const rawSaved = params.get(SAVED_PARAM);
+  const saved = rawSaved === "1" ? true : rawSaved === "0" ? false : null;
+
+  /** @type {UnlistedFilter} */
+  const filter = {};
+  const site = params.get(FILTER_PARAMS.site);
+  if (site) filter.site = site;
+  const length = params.get(FILTER_PARAMS.length);
+  if (length && LENGTH_BANDS.includes(length)) filter.length = length;
+  const year = Number(params.get(FILTER_PARAMS.year));
+  if (Number.isInteger(year) && year > 0) filter.year = year;
+  const month = Number(params.get(FILTER_PARAMS.month));
+  if (filter.year && Number.isInteger(month) && month >= 1 && month <= 12) {
+    filter.month = month;
+  }
+  const channel = params.get(FILTER_PARAMS.channel);
+  if (channel) filter.channel = channel;
+  if (params.get(FILTER_PARAMS.dateField) === "uploaded") {
+    filter.dateField = "uploaded";
+  }
+  return {
+    view,
+    saved,
+    filter: Object.keys(filter).length > 0 ? filter : NO_FILTER,
+  };
+}
+
+/** The Unlisted fields of a route that has none. */
+const NOT_UNLISTED = Object.freeze({ view: null, saved: null, filter: NO_FILTER });
+
+/**
  * Reads a location fragment into the state it names.
  *
  * Total by construction: anything it does not recognise is `ROOT_ROUTE`,
@@ -153,6 +249,7 @@ export function parseRoute(hash) {
   const params = new URLSearchParams(search);
   const videoUrl = params.get(VIDEO_PARAM) || null;
   const pagination = { ...readPagination(search), startAt: readStartAt(params) };
+  const unlistedMode = params.get(MODE_PARAM) === MODE_UNLISTED;
 
   // The playlist list is on screen at every location, so where it is paged to
   // survives even a location that names no playlist.
@@ -160,6 +257,7 @@ export function parseRoute(hash) {
     ...ROOT_ROUTE,
     playlistPage: pagination.playlistPage,
     playlistPageSize: pagination.playlistPageSize,
+    unlistedMode,
   };
 
   if (segments.length === 0) {
@@ -168,19 +266,33 @@ export function parseRoute(hash) {
     return listOnly;
   }
 
+  // `#/unlisted` is Unlisted mode by itself: every link the bot has sent is
+  // this shape, and it has to keep opening the Unlisted list.
+  const unlistedRoute = () => ({
+    ...pagination,
+    playlistUrl: UNLISTED,
+    videoUrl,
+    unlistedMode: true,
+    ...readUnlisted(params),
+  });
+
   if (segments.length === 1 && segments[0] === UNLISTED_SEGMENT) {
-    return { ...pagination, playlistUrl: UNLISTED, videoUrl };
+    return unlistedRoute();
   }
 
   if (segments.length === 2 && segments[0] === PLAYLIST_SEGMENT) {
     const playlistUrl = decodeSegment(segments[1]);
     // A hand-written `#/playlist/None` means the unlisted view; `#/playlist/init`
     // means nothing selected. Normalising here keeps parse(format(x)) total.
-    if (playlistUrl === UNLISTED) {
-      return { ...pagination, playlistUrl: UNLISTED, videoUrl };
-    }
+    if (playlistUrl === UNLISTED) return unlistedRoute();
     if (playlistUrl === NO_PLAYLIST || !playlistUrl) return listOnly;
-    return { ...pagination, playlistUrl, videoUrl };
+    return {
+      ...pagination,
+      playlistUrl,
+      videoUrl,
+      unlistedMode,
+      ...NOT_UNLISTED,
+    };
   }
 
   return listOnly;
@@ -241,6 +353,27 @@ export function formatRoute(route) {
     }
   }
 
+  // `#/unlisted` says it alone; anywhere else the mode is spelled out.
+  if (route?.unlistedMode && playlistUrl !== UNLISTED) {
+    params.set(MODE_PARAM, MODE_UNLISTED);
+  }
+  if (playlistUrl === UNLISTED) writeUnlisted(params, route);
+
   const search = params.toString();
   return search ? `#${path}?${search}` : `#${path}`;
+}
+
+/** Writes the Unlisted group and filters; the inverse of `readUnlisted`. */
+function writeUnlisted(params, route) {
+  const view = route?.view ?? null;
+  if (view && UNLISTED_VIEWS.includes(view)) params.set(VIEW_PARAM, view);
+  if (route?.saved === true) params.set(SAVED_PARAM, "1");
+  if (route?.saved === false) params.set(SAVED_PARAM, "0");
+  const filter = route?.filter ?? NO_FILTER;
+  for (const [key, name] of Object.entries(FILTER_PARAMS)) {
+    const value = Reflect.get(filter, key);
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(name, String(value));
+    }
+  }
 }
