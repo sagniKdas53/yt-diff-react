@@ -36,7 +36,11 @@ import { useLatest } from "../hooks/useLatest.js";
 import { NotificationContext } from "../contexts/NotificationContext";
 import { DownloadContext } from "../contexts/DownloadContext";
 import { useApiClient } from "../hooks/useApiClient.js";
-import { useSubListRows } from "../hooks/useSubListRows.js";
+import {
+  unlistedScopeBody,
+  unlistedScopeKey,
+  useSubListRows,
+} from "../hooks/useSubListRows.js";
 import { useThumbnailUrls } from "../hooks/useThumbnailUrls.js";
 import { assetBase } from "../config.js";
 import { NO_FILTER } from "../router/routes.js";
@@ -191,6 +195,12 @@ function SubList({
   // asked about once, and the answer either moved the list to the page that
   // holds the video or gave up on it.
   const locatedRef = useRef(null);
+  const unlistedScope = unlistedScopeKey(
+    loadedPlayList,
+    unlistedView,
+    unlistedSaved,
+    unlistedFilter,
+  );
 
   // const functions and normal functions
   const handleChangePage = useCallback(
@@ -203,20 +213,6 @@ function SubList({
     },
     [rowsPerPage, setPage, setStart, setStop, onPaginationChange],
   );
-
-  // A different Unlisted group or filter is a different list: it starts on
-  // page 1. Not on mount, where the page the location names has to win.
-  const unlistedListKey =
-    loadedPlayList === "None"
-      ? JSON.stringify([unlistedView, unlistedSaved, unlistedFilter ?? {}])
-      : "";
-  const lastUnlistedListKey = useRef(unlistedListKey);
-  useEffect(() => {
-    if (lastUnlistedListKey.current === unlistedListKey) return;
-    lastUnlistedListKey.current = unlistedListKey;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the page state follows the open list, as it does for subListIndex below
-    if (unlistedListKey) handleChangePage(null, 0);
-  }, [unlistedListKey, handleChangePage]);
 
   /**
    * Drops the `v=` the location carries, once it is clear the app cannot show
@@ -250,10 +246,22 @@ function SubList({
    */
   const locateLinkVideo = useCallback(
     async (videoUrl) => {
-      const asked = { videoUrl, pageSize: rowsPerPage, sortDownloaded: sort };
+      const asked = {
+        videoUrl,
+        pageSize: rowsPerPage,
+        sortDownloaded: sort,
+        scope: unlistedScope,
+      };
       locatedRef.current = { ...asked, status: "pending" };
       try {
-        const location = await api.post("/locate", asked);
+        // In an Unlisted group the page is the group's page, not All
+        // unlisted's, so the group and filters go with the question.
+        const location = await api.post("/locate", {
+          videoUrl,
+          pageSize: rowsPerPage,
+          sortDownloaded: sort,
+          ...unlistedScopeBody(unlistedScope),
+        });
         const targetPage =
           typeof location?.page === "number" ? location.page : null;
         // A video that belongs to no list has no page to be found on, and one
@@ -308,6 +316,7 @@ function SubList({
       itemsRef,
       rowsPerPage,
       sort,
+      unlistedScope,
       page,
       loadedPlayList,
       dropLinkVideo,
@@ -456,7 +465,8 @@ function SubList({
         asked !== null &&
         asked.videoUrl === playerVideoUrl &&
         asked.pageSize === rowsPerPage &&
-        asked.sortDownloaded === sort;
+        asked.sortDownloaded === sort &&
+        asked.scope === unlistedScope;
       if (!sameLink) {
         void locateLinkVideo(playerVideoUrl);
         return;
@@ -486,6 +496,7 @@ function SubList({
     playlistDirectory,
     rowsPerPage,
     sort,
+    unlistedScope,
     dropLinkVideo,
     locateLinkVideo,
     showPlayer,
