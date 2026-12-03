@@ -43,7 +43,7 @@ const ROW = {
 };
 
 /** Answers by path; `empty` makes /getsub return nothing. */
-function routeFetch({ empty = false } = {}) {
+function routeFetch({ empty = false, count = 1 } = {}) {
   globalThis.fetch = vi.fn(async (url, init) => {
     const path = String(url);
     const body = init?.body ? JSON.parse(init.body) : {};
@@ -56,11 +56,14 @@ function routeFetch({ empty = false } = {}) {
         ),
       });
     }
+    if (path.endsWith("/locate")) {
+      return mockResponse({ page: 3, playlistUrl: "None" });
+    }
     if (path.endsWith("/getsub")) {
       return mockResponse(
         empty
           ? { count: 0, rows: [], saveDirectory: "" }
-          : { count: 1, rows: [ROW], saveDirectory: "" },
+          : { count, rows: [ROW], saveDirectory: "" },
       );
     }
     return mockResponse({});
@@ -260,5 +263,56 @@ describe("Unlisted filters", () => {
     expect(
       await screen.findByRole("button", { name: "Length" }),
     ).toBeInTheDocument();
+  });
+
+  test("a video link in a group is located in that group, with its filters", async () => {
+    renderHarness({
+      unlistedSaved: false,
+      unlistedView: "archive",
+      initialFilter: { site: "youtube" },
+      playerVideoUrl: "https://youtube.com/watch?v=elsewhere",
+    });
+    await waitFor(() => expect(bodiesFor("/locate").length).toBeGreaterThan(0));
+    expect(bodiesFor("/locate")[0]).toEqual({
+      videoUrl: "https://youtube.com/watch?v=elsewhere",
+      pageSize: 8,
+      sortDownloaded: false,
+      view: "archive",
+      filter: { site: "youtube", saved: false },
+    });
+  });
+
+  test("returning to a group keeps the page the route restores", async () => {
+    // Back from another group restores this group's route, page and all. The
+    // list must follow it, not treat the change of group as a fresh start.
+    routeFetch({ count: 100 });
+    const onPaginationChange = vi.fn();
+    const props = {
+      ...baseProps,
+      unlistedFilter: NO_FILTER,
+      setUnlistedFilter: vi.fn(),
+      onPaginationChange,
+    };
+    const { rerender } = renderWithContexts(
+      <SubList {...props} unlistedView="bot" subListIndex={0} />,
+      { contexts },
+    );
+    await waitFor(() => expect(bodiesFor("/getsub").length).toBeGreaterThan(0));
+    onPaginationChange.mockClear();
+    rerender(
+      <SubList
+        {...props}
+        unlistedView="clips"
+        subListIndex={16}
+        initialPage={2}
+      />,
+    );
+    await waitFor(() =>
+      expect(bodiesFor("/getsub").at(-1)).toMatchObject({ view: "clips" }),
+    );
+    await waitFor(() =>
+      expect(onPaginationChange).toHaveBeenLastCalledWith(2, 8),
+    );
+    expect(onPaginationChange).not.toHaveBeenCalledWith(0, 8);
   });
 });
