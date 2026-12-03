@@ -1,14 +1,26 @@
 import PropTypes from "prop-types";
-import { memo, useCallback, useContext, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
+import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import {
+  ArrowDownward as MoveDownIcon,
+  ArrowUpward as MoveUpIcon,
+  Close as CancelIcon,
   Download as DownloadIcon,
   Pause as PauseIcon,
   PlayArrow as PlayIcon,
@@ -74,6 +86,132 @@ function byActivity(a, b) {
 }
 
 /**
+ * What the toolbar button says: `2 downloading · 5 queued`, with the parts
+ * that are zero left out, or "" when nothing is happening.
+ *
+ * @param {Array<{state: string}>} downloads
+ * @param {Array<{state: string}>} listings
+ */
+function queueSummary(downloads, listings) {
+  const count = (jobs, state) => jobs.filter((j) => j.state === state).length;
+  const parts = [
+    [count(downloads, "running"), "downloading"],
+    [count(downloads, "queued"), "queued"],
+    [count(downloads, "paused"), "paused"],
+    [listings.length, "indexing"],
+  ]
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}`);
+  return parts.join(" · ");
+}
+
+/**
+ * A queued job on one line: its place, its title, and the buttons. A queue
+ * can run to dozens of jobs, and two lines each made it a scroll.
+ *
+ * Only downloads move: listings wait in their own plain line, first come
+ * first served. Pause on a queued download holds it in place.
+ */
+function QueuedRow({ job, kind, onAct, busy, first, last }) {
+  const name = job.title || job.url;
+  const resumed = kind === "download" && job.progress?.downloadedBytes > 0;
+  const partial = resumed
+    ? ` · ${formatBytes(job.progress.downloadedBytes)} kept`
+    : "";
+  return (
+    <Box
+      data-job={job.id}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 0.5,
+        pl: 2,
+        pr: 1,
+        py: 0.25,
+        borderBottom: 1,
+        borderColor: "divider",
+      }}
+    >
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ minWidth: "3ch" }}
+        aria-label={job.queuePosition > 0 ? `position ${job.queuePosition}` : undefined}
+      >
+        {job.queuePosition > 0 ? job.queuePosition : ""}
+      </Typography>
+      <Typography
+        variant="body2"
+        noWrap
+        title={`${name}${partial}`}
+        sx={{ flex: 1, minWidth: 0 }}
+      >
+        {name}
+        {partial && (
+          <Typography component="span" variant="caption" color="text.secondary">
+            {partial}
+          </Typography>
+        )}
+      </Typography>
+      {kind === "download" && (
+        <>
+          <IconButton
+            size="small"
+            aria-label={`Move ${name} up`}
+            disabled={busy || first}
+            onClick={() => onAct(job.id, "move-up")}
+          >
+            <MoveUpIcon fontSize="small" />
+          </IconButton>
+          <IconButton
+            size="small"
+            aria-label={`Move ${name} down`}
+            disabled={busy || last}
+            onClick={() => onAct(job.id, "move-down")}
+          >
+            <MoveDownIcon fontSize="small" />
+          </IconButton>
+          <IconButton
+            size="small"
+            aria-label={`Hold ${name}`}
+            disabled={busy}
+            onClick={() => onAct(job.id, "pause")}
+          >
+            <PauseIcon fontSize="small" />
+          </IconButton>
+        </>
+      )}
+      <IconButton
+        size="small"
+        color="error"
+        aria-label={`Cancel ${name}`}
+        disabled={busy}
+        onClick={() => onAct(job.id, "cancel")}
+      >
+        <CancelIcon fontSize="small" />
+      </IconButton>
+    </Box>
+  );
+}
+
+QueuedRow.propTypes = {
+  job: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    url: PropTypes.string.isRequired,
+    title: PropTypes.string,
+    queuePosition: PropTypes.number,
+    progress: PropTypes.object,
+  }).isRequired,
+  kind: PropTypes.string.isRequired,
+  onAct: PropTypes.func.isRequired,
+  busy: PropTypes.bool,
+  first: PropTypes.bool,
+  last: PropTypes.bool,
+};
+
+const MemoQueuedRow = memo(QueuedRow);
+
+/**
  * One job, its progress, and the actions its state allows.
  *
  * The controls are derived from `state` rather than from flags the server
@@ -98,6 +236,12 @@ function JobRow({ job, kind, onAct, busy }) {
     } else {
       detail = pos ? `Queued · ${pos}` : "Queued";
     }
+  } else if (paused && job.held) {
+    // Held before it started: it keeps its place and has nothing on disk.
+    detail =
+      job.queuePosition > 0
+        ? `Held · position ${job.queuePosition}`
+        : "Held";
   } else if (paused) {
     detail = kind === "download"
       ? "Paused · partial file kept"
@@ -169,7 +313,7 @@ function JobRow({ job, kind, onAct, busy }) {
             sx={{ mt: 1 }}
           />
         ))}
-      {paused && (
+      {paused && !job.held && (
         <Chip
           size="small"
           label={kind === "download" ? "Kept on disk" : "Kept in index"}
@@ -228,6 +372,7 @@ JobRow.propTypes = {
     queuePosition: PropTypes.number,
     progress: PropTypes.object,
     itemsIndexed: PropTypes.number,
+    held: PropTypes.bool,
   }).isRequired,
   kind: PropTypes.string.isRequired,
   onAct: PropTypes.func.isRequired,
@@ -239,6 +384,11 @@ const MemoJobRow = memo(JobRow);
 /** A titled group of jobs, or nothing at all when the group is empty. */
 function JobGroup({ heading, Icon, jobs, kind, onAct, busyId }) {
   if (jobs.length === 0) return null;
+  // The ends of the line are what can't move further, whatever is running
+  // or paused around them.
+  const queued = jobs.filter((job) => job.state === "queued");
+  const firstQueued = queued.at(0)?.id;
+  const lastQueued = queued.at(-1)?.id;
   return (
     <Box>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, pt: 2 }}>
@@ -251,15 +401,27 @@ function JobGroup({ heading, Icon, jobs, kind, onAct, busyId }) {
         </Typography>
       </Box>
       <Box>
-        {jobs.map((job) => (
-          <MemoJobRow
-            key={job.id}
-            job={job}
-            kind={kind}
-            onAct={onAct}
-            busy={busyId === job.id}
-          />
-        ))}
+        {jobs.map((job) =>
+          job.state === "queued" ? (
+            <MemoQueuedRow
+              key={job.id}
+              job={job}
+              kind={kind}
+              onAct={onAct}
+              busy={busyId === job.id}
+              first={job.id === firstQueued}
+              last={job.id === lastQueued}
+            />
+          ) : (
+            <MemoJobRow
+              key={job.id}
+              job={job}
+              kind={kind}
+              onAct={onAct}
+              busy={busyId === job.id}
+            />
+          ),
+        )}
       </Box>
     </Box>
   );
@@ -303,10 +465,41 @@ export default function JobDrawer({ enabled, badgeColor }) {
     [jobs.listings],
   );
   const active = downloads.length + listings.length;
+  const summary = queueSummary(downloads, listings);
+  const canPauseAll = downloads.some(
+    (job) => job.state === "running" || job.state === "queued",
+  );
+  const canResumeAll = downloads.some((job) => job.state === "paused");
+
+  // A download that was running and is gone from the next read has
+  // finished, unless it went because someone here cancelled it. The drawer
+  // is often closed, so this is said in a status region rather than shown.
+  const [announcement, setAnnouncement] = useState("");
+  const cancelledRef = useRef(new Set());
+  const lastRunningRef = useRef(new Map());
+  useEffect(() => {
+    const present = new Set(jobs.downloads.map((job) => job.id));
+    const finished = [...lastRunningRef.current]
+      .filter(([id]) => !present.has(id) && !cancelledRef.current.has(id))
+      .map(([, name]) => name);
+    lastRunningRef.current = new Map(
+      jobs.downloads
+        .filter((job) => job.state === "running")
+        .map((job) => [job.id, job.title || job.url]),
+    );
+    if (finished.length > 0) {
+      setAnnouncement(
+        finished.length === 1
+          ? `${finished[0]} finished downloading`
+          : `${finished.length} downloads finished`,
+      );
+    }
+  }, [jobs.downloads]);
 
   const onAct = useCallback(
     async (id, action) => {
-      setBusyId(id);
+      setBusyId(id ?? "*");
+      if (action === "cancel" && id) cancelledRef.current.add(id);
       try {
         await act(id, action);
       } catch (failure) {
@@ -322,7 +515,10 @@ export default function JobDrawer({ enabled, badgeColor }) {
           (Number.isFinite(failure?.status)
             ? `Request failed (${failure.status})`
             : "the server did not answer");
-        setSnack(`Failed to ${action} ${id}: ${reason}`, "error");
+        setSnack(
+          `Failed to ${action.replace("-", " ")}${id ? ` ${id}` : ""}: ${reason}`,
+          "error",
+        );
       } finally {
         setBusyId(null);
       }
@@ -334,11 +530,25 @@ export default function JobDrawer({ enabled, badgeColor }) {
 
   return (
     <>
+      <Box
+        role="status"
+        aria-live="polite"
+        sx={{
+          position: "absolute",
+          width: 1,
+          height: 1,
+          overflow: "hidden",
+          clip: "rect(0 0 0 0)",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {announcement}
+      </Box>
       <Button
         onClick={() => setOpen(true)}
         color="inherit"
         sx={{ minWidth: "auto", p: { xs: 0.5, sm: 1 } }}
-        aria-label="Downloads"
+        aria-label={summary ? `Downloads: ${summary}` : "Downloads"}
       >
         <Badge
           color={badgeColor}
@@ -351,8 +561,10 @@ export default function JobDrawer({ enabled, badgeColor }) {
         <Typography
           variant="button"
           display={{ xs: "none", sm: "none", md: "block" }}
+          // Clear of the badge, which sits over the icon's corner.
+          sx={{ ml: active > 0 ? 1.5 : 0.5 }}
         >
-          Downloads
+          {summary || "Downloads"}
         </Typography>
       </Button>
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
@@ -379,8 +591,28 @@ export default function JobDrawer({ enabled, badgeColor }) {
               Downloads
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {active} job{active === 1 ? "" : "s"} running or queued
+              {summary || "Nothing running or queued"}
             </Typography>
+            <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PauseIcon fontSize="small" />}
+                disabled={!canPauseAll || busyId === "*"}
+                onClick={() => onAct(null, "pause-all")}
+              >
+                Pause all
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<PlayIcon fontSize="small" />}
+                disabled={!canResumeAll || busyId === "*"}
+                onClick={() => onAct(null, "resume-all")}
+              >
+                Resume all
+              </Button>
+            </Box>
           </Box>
           {error && (
             <Box sx={{ px: 2, pt: 1 }}>

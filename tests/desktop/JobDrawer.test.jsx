@@ -188,17 +188,18 @@ describe("JobDrawer", () => {
     expect(screen.getByText("Running · 412 items indexed")).toBeInTheDocument();
   });
 
-  test("offers only cancel for a queued job, and says it is free", async () => {
+  test("a queued job is one line, with its place, moves, hold and cancel", async () => {
     await openDrawer();
 
     const row = (await screen.findByText("Queued video")).closest("[data-job]");
     const controls = within(row);
-    expect(controls.getByRole("button", { name: /Cancel/i })).toBeInTheDocument();
-    expect(controls.queryByRole("button", { name: /Pause/i })).toBeNull();
-    expect(
-      controls.getByText(/cancelling this one costs nothing/i),
-    ).toBeInTheDocument();
-    expect(controls.getByText("Queued · position 2")).toBeInTheDocument();
+    expect(controls.getByLabelText("position 2")).toHaveTextContent("2");
+    for (const name of ["Move Queued video up", "Move Queued video down", "Hold Queued video", "Cancel Queued video"]) {
+      expect(controls.getByRole("button", { name })).toBeInTheDocument();
+    }
+    // One line: no progress bar and no second line of explanation.
+    expect(controls.queryByRole("progressbar")).toBeNull();
+    expect(controls.queryByText(/costs nothing/i)).toBeNull();
   });
 
   test("offers pause and cancel for a running job", async () => {
@@ -384,5 +385,125 @@ describe("JobDrawer", () => {
       "Held video",
       "Mystery video",
     ]);
+  });
+
+  describe("the redone drawer", () => {
+    const queued = (n, extra = {}) => ({
+      id: `dl_q${n}`,
+      kind: "download",
+      url: `https://www.youtube.com/watch?v=q${n}`,
+      title: `Queued ${n}`,
+      state: "queued",
+      queuePosition: n,
+      startedAt: 10 + n,
+      progress: null,
+      ...extra,
+    });
+    let current;
+    const serve = (queue) => {
+      current = { status: "success", generation: 3, queue, listings: [] };
+    };
+    const actions = () =>
+      fetchMock.mock.calls
+        .filter(([url]) => String(url).includes("/jobaction"))
+        .map(([, init]) => JSON.parse(init.body));
+
+    beforeEach(() => {
+      serve([QUEUE.queue[0], queued(1), queued(2), queued(3)]);
+      fetchMock.mockImplementation(async (url) => {
+        if (String(url).includes("/queuestatus")) return mockResponse(current);
+        if (String(url).includes("/jobaction")) {
+          return mockResponse({ status: "success", outcome: "moved" });
+        }
+        return mockResponse({});
+      });
+    });
+
+    const open = async () => {
+      renderDrawer();
+      fireEvent.click(await screen.findByRole("button", { name: /Downloads/i }));
+      await screen.findByText("Queued 1");
+    };
+
+    test("the button reads like 1 downloading · 3 queued", async () => {
+      renderDrawer();
+      expect(
+        await screen.findByRole("button", { name: "Downloads: 1 downloading · 3 queued" }),
+      ).toBeInTheDocument();
+    });
+
+    test("queued rows have up and down buttons", async () => {
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Move Queued 2 up" }));
+      await waitFor(() => expect(actions()).toContainEqual({ id: "dl_q2", action: "move-up" }));
+      fireEvent.click(screen.getByRole("button", { name: "Move Queued 2 down" }));
+      await waitFor(() => expect(actions()).toContainEqual({ id: "dl_q2", action: "move-down" }));
+    });
+
+    test("the first row's up button is disabled, and the last row's down", async () => {
+      await open();
+      expect(screen.getByRole("button", { name: "Move Queued 1 up" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move Queued 1 down" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Move Queued 3 down" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move Queued 3 up" })).toBeEnabled();
+    });
+
+    test("Hold on a queued job pauses it in place", async () => {
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Hold Queued 3" }));
+      await waitFor(() => expect(actions()).toContainEqual({ id: "dl_q3", action: "pause" }));
+    });
+
+    test("a held job says where it waits and offers Resume", async () => {
+      serve([queued(1, { state: "paused", held: true, queuePosition: 1 })]);
+      renderDrawer();
+      fireEvent.click(await screen.findByRole("button", { name: /Downloads/i }));
+      const row = (await screen.findByText("Queued 1")).closest("[data-job]");
+      expect(within(row).getByText("Held · position 1")).toBeInTheDocument();
+      expect(within(row).queryByText("Kept on disk")).toBeNull();
+      expect(within(row).getByRole("button", { name: /Resume/i })).toBeInTheDocument();
+    });
+
+    test("Pause all and Resume all act on every job", async () => {
+      serve([QUEUE.queue[0], queued(1), QUEUE.queue[2]]);
+      await open();
+      fireEvent.click(screen.getByRole("button", { name: "Pause all" }));
+      await waitFor(() => expect(actions()).toContainEqual({ action: "pause-all" }));
+      fireEvent.click(screen.getByRole("button", { name: "Resume all" }));
+      await waitFor(() => expect(actions()).toContainEqual({ action: "resume-all" }));
+    });
+
+    test("Resume all is off with nothing paused, Pause all with nothing to pause", async () => {
+      serve([queued(1, { state: "paused" })]);
+      renderDrawer();
+      fireEvent.click(await screen.findByRole("button", { name: /Downloads/i }));
+      await screen.findByText("Queued 1");
+      expect(screen.getByRole("button", { name: "Pause all" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Resume all" })).toBeEnabled();
+    });
+
+    // The drawer is modal, so the page behind it is hidden from the
+    // accessibility tree while it is open; the region is still there.
+    const status = () => screen.getByRole("status", { hidden: true });
+
+    test("a finished download is announced", async () => {
+      await open();
+      expect(status()).toHaveTextContent("");
+      // The running one finishes; the next read no longer has it.
+      serve([queued(1), queued(2), queued(3)]);
+      fireEvent.click(screen.getByRole("button", { name: "Hold Queued 1" }));
+      await waitFor(() =>
+        expect(status()).toHaveTextContent("Running video finished downloading"),
+      );
+    });
+
+    test("a cancelled download is not announced as finished", async () => {
+      await open();
+      serve([queued(1), queued(2), queued(3)]);
+      const running = (await screen.findByText("Running video")).closest("[data-job]");
+      fireEvent.click(within(running).getByRole("button", { name: /Cancel/i }));
+      await waitFor(() => expect(screen.queryByText("Running video")).toBeNull());
+      expect(status()).toHaveTextContent("");
+    });
   });
 });

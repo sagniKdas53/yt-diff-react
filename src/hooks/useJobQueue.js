@@ -37,6 +37,7 @@ export function areJobsEqual(prev, next) {
       p.url !== n.url ||
       p.title !== n.title ||
       p.queuePosition !== n.queuePosition ||
+      p.held !== n.held ||
       p.progress?.percent !== n.progress?.percent ||
       p.progress?.downloadedBytes !== n.progress?.downloadedBytes ||
       p.progress?.totalBytes !== n.progress?.totalBytes ||
@@ -115,8 +116,10 @@ function useSingleFlight(read) {
  *   `enabled` is whether there is a session to poll with; `open` is whether
  *   the drawer is showing, which is what picks the interval.
  * @returns {{jobs: {downloads: Array, listings: Array}, loading: boolean,
- *   error: string|null, refresh: () => Promise<void>, act: (id: string,
- *   action: "pause"|"resume"|"cancel") => Promise<object>}}
+ *   error: string|null, refresh: () => Promise<void>, act: (id: ?string,
+ *   action: import("../api/generated/apiTypes.js").JobactionRequest["action"])
+ *   => Promise<object>}} `act` takes a null id for the actions on every job,
+ *   `pause-all` and `resume-all`.
  */
 export function useJobQueue({ enabled, open }) {
   const api = useApiClient();
@@ -193,7 +196,10 @@ export function useJobQueue({ enabled, open }) {
 
   const act = useCallback(
     async (id, action) => {
-      const body = await api.post("/jobaction", { id, action });
+      const body = await api.post(
+        "/jobaction",
+        id ? { id, action } : { action },
+      );
       // Read straight back rather than patching the local copy: the server is
       // the only thing that knows what pausing a job actually did to its
       // files, and a pause that turned into a cancel has to show as one.
