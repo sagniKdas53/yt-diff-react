@@ -149,6 +149,7 @@ describe("useSocketEvents (Desktop)", () => {
     const setSubListIndex = vi.fn();
     const setReFetchSubList = vi.fn();
     const setSnack = vi.fn();
+    const setReFetchPlaylist = vi.fn();
 
     render(
       <Harness
@@ -158,6 +159,7 @@ describe("useSocketEvents (Desktop)", () => {
         setSubListIndex={setSubListIndex}
         setReFetchSubList={setReFetchSubList}
         setSnack={setSnack}
+        setReFetchPlaylist={setReFetchPlaylist}
       />,
     );
 
@@ -180,6 +182,8 @@ describe("useSocketEvents (Desktop)", () => {
     act(() => action.onClick());
     expect(setPlayListUrl).toHaveBeenCalledWith("None", { videoPage: 0 });
     expect(setSubListIndex).toHaveBeenCalledWith(0);
+    // The Unlisted groups' counts refresh on the playlist token.
+    expect(setReFetchPlaylist).toHaveBeenCalled();
   });
 
   test("the first connection is silent, and a reconnect says so", () => {
