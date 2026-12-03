@@ -213,6 +213,7 @@ describe("App — routing (Desktop)", () => {
     // A listing finishing is not a place the user asked to be, so it neither
     // moves the view nor adds a stop on the way back out.
     await renderApp();
+    await click("open PL1");
     const before = globalThis.history.length;
 
     await fire("listing-playlist-complete", {
@@ -228,6 +229,13 @@ describe("App — routing (Desktop)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     await waitFor(() =>
       expect(current()).toContain("current:https://yt/list?list=PLauto"),
+    );
+    // Open is a choice, so Back returns to where it was pressed.
+    await act(async () => {
+      globalThis.history.back();
+    });
+    await waitFor(() =>
+      expect(current()).toContain("current:https://yt/list?list=PL1"),
     );
   });
 

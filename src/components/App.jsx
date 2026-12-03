@@ -314,22 +314,18 @@ export default function App() {
   );
 
   /**
-   * The app moved itself. A background listing finishing and pulling the view
-   * to its playlist is not a place the user asked to be, so it must not become
-   * an entry they have to press Back through to leave.
+   * Where a toast's Open button goes. The socket handlers no longer move the
+   * view by themselves; they offer Open, and pressing it is a navigation the
+   * user asked for, so it is a history entry Back returns from.
    */
-  const replacePlayListUrl = useCallback(
+  const openPlayListUrl = useCallback(
     (url, options = {}) =>
-      navigate(
-        {
-          playlistUrl: url,
-          videoUrl: options.preserveVideo ? routeVideoUrl : null,
-          videoPage:
-            options.videoPage ?? (options.preserveVideo ? routeVideoPage : 0),
-        },
-        { replace: true },
-      ),
-    [navigate, routeVideoUrl, routeVideoPage],
+      navigate({
+        playlistUrl: url,
+        videoUrl: null,
+        videoPage: options.videoPage ?? 0,
+      }),
+    [navigate],
   );
 
   /**
@@ -514,9 +510,8 @@ export default function App() {
     syncQueueFromBackend,
     videoUrlRef,
     playListUrlRef,
-    // Replaces: see `replacePlayListUrl`. Nothing in here is a navigation the
-    // user asked for.
-    setPlayListUrl: replacePlayListUrl,
+    // Only the toasts' Open buttons call this: see `openPlayListUrl`.
+    setPlayListUrl: openPlayListUrl,
     setPlayListIndex,
     setSubListIndex,
     setReFetchPlaylist,

@@ -435,9 +435,12 @@ export function useSocketEvents({
         return;
       }
 
-      setReFetchSubList(
-        "listing-single-item-complete-" + data.url + "-" + nowTag(),
-      );
+      const singleTag =
+        "listing-single-item-complete-" + data.url + "-" + nowTag();
+      setReFetchSubList(singleTag);
+      // The Unlisted groups' counts follow the playlist token, and a single
+      // video changes them.
+      setReFetchPlaylist(singleTag);
 
       // Nothing moves you by itself: the toast offers Unlisted instead.
       // Unlisted lists newest first, so a video just added is at the top of

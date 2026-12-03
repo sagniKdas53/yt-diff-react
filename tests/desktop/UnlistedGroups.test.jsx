@@ -11,6 +11,7 @@ import PlayList from "../../src/components/PlayList.jsx";
 import UnlistedGroups from "../../src/components/UnlistedGroups.jsx";
 import { UNLISTED } from "../../src/router/routes.js";
 import {
+  ContextHarness,
   makeContexts,
   mockResponse,
   renderWithContexts,
@@ -204,6 +205,29 @@ describe("UnlistedGroups", () => {
       }),
     );
     expect(onPaginationChange).toHaveBeenCalledWith(1, 10);
+  });
+
+  test("Back restores the channel page without a remount", async () => {
+    routeFetch({ count: 25 });
+    const { rerender } = renderGroups({ initialPage: 1 });
+    await waitFor(() =>
+      expect(bodiesFor("/getplay").at(-1)).toMatchObject({
+        start: 10,
+        stop: 20,
+      }),
+    );
+    // Wrapped as the first render was, so this is the same list, not a new one.
+    rerender(
+      <ContextHarness contexts={contexts}>
+        <UnlistedGroups {...defaultProps} initialPage={0} />
+      </ContextHarness>,
+    );
+    await waitFor(() =>
+      expect(bodiesFor("/getplay").at(-1)).toMatchObject({
+        start: 0,
+        stop: 10,
+      }),
+    );
   });
 
   test("a failed summary shows the rows without counts", async () => {
