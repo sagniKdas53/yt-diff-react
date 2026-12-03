@@ -42,6 +42,7 @@ import { NotificationContext } from "../contexts/NotificationContext";
 import { ApiError } from "../api/client.js";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE } from "../router/routes.js";
+import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import PlayListItemRow from "./PlayListItemRow.jsx";
 import UnlistedGroups from "./UnlistedGroups.jsx";
@@ -525,9 +526,9 @@ function PlaylistsTable({
         </Fab>
       </Box>
       <TablePagination
-        rowsPerPageOptions={[10, 25, 50]}
+        rowsPerPageOptions={pageSizeOptions([10, 25, 50], rowsPerPage)}
         component="div"
-        labelRowsPerPage={isMobile ? "IC:" : "Item count:"}
+        labelRowsPerPage={PER_PAGE_LABEL}
         count={totalItems}
         rowsPerPage={rowsPerPage}
         page={!totalItems || totalItems <= 0 ? 0 : page}
@@ -736,7 +737,6 @@ function UnlistedPanel(/** @type {Record<string, any>} */ allProps) {
         initialPage={props.initialPage}
         initialRowsPerPage={props.initialRowsPerPage}
         onPaginationChange={props.onPaginationChange}
-        isMobile={props.isMobile}
       />
       <Box
         sx={{

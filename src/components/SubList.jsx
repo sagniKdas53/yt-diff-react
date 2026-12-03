@@ -40,6 +40,7 @@ import { useSubListRows } from "../hooks/useSubListRows.js";
 import { useThumbnailUrls } from "../hooks/useThumbnailUrls.js";
 import { assetBase } from "../config.js";
 import { NO_FILTER } from "../router/routes.js";
+import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import SubListItemCard from "./SubListItemCard.jsx";
 import UnlistedFilters from "./UnlistedFilters.jsx";
@@ -1016,9 +1017,9 @@ function SubList({
         )}
       </Box>
       <TablePagination
-        rowsPerPageOptions={[1, 8, 16, 32, 64]}
+        rowsPerPageOptions={pageSizeOptions([8, 16, 32, 64], rowsPerPage)}
         component="div"
-        labelRowsPerPage={isMobile ? "IC:" : "Item count:"}
+        labelRowsPerPage={PER_PAGE_LABEL}
         count={itemCount}
         rowsPerPage={rowsPerPage}
         page={page}

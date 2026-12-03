@@ -57,12 +57,22 @@ describe("PlayListItemRow Component (Desktop)", () => {
     expect(screen.getByRole("button", { name: "LIST" })).toBeInTheDocument();
   });
 
-  test("renders load button as DONE if selected", () => {
+  test("the open playlist's row is highlighted and its button says Open", () => {
     renderRow({
       playListUrl: mockElement.playlistUrl, // match
     });
 
-    expect(screen.getByRole("button", { name: "DONE" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OPEN" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OPEN" }).closest("tr")).toHaveClass(
+      "Mui-selected",
+    );
+  });
+
+  test("a row that is not open is not highlighted", () => {
+    renderRow();
+    expect(screen.getByRole("button", { name: "LIST" }).closest("tr")).not.toHaveClass(
+      "Mui-selected",
+    );
   });
 
   test("triggers handleLoad when clicking load button", () => {

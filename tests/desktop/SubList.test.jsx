@@ -146,4 +146,21 @@ describe("SubList Component (Desktop)", () => {
       ]),
     );
   });
+
+  test("the list says Per page, and page size 1 is gone", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse(mockSubListResponse));
+    renderSubList();
+    await screen.findByText("Video Song Two");
+    expect(screen.getByText("Per page")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /per page/i }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual(["8", "16", "32", "64"]);
+  });
+
+  test("an unusual page size in an old link still renders", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse(mockSubListResponse));
+    renderWithContexts(<SubList {...defaultProps} rowsPerPage={1} />, { contexts });
+    await screen.findByText("Video Song One");
+    expect(screen.getByRole("combobox", { name: /per page/i })).toHaveTextContent("1");
+  });
 });

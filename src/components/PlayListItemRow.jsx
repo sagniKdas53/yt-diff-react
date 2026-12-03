@@ -56,6 +56,7 @@ const PlayListItemRow = memo(
     return (
       <TableRow
         hover
+        selected={playListUrl === element.playlistUrl}
         role="checkbox"
         tabIndex={-1}
         sx={{
@@ -153,7 +154,7 @@ const PlayListItemRow = memo(
             onClick={() => handleLoad(element.playlistUrl, element.title)}
           >
             <Typography variant="button">
-              {playListUrl === element.playlistUrl ? "DONE" : "LIST"}
+              {playListUrl === element.playlistUrl ? "OPEN" : "LIST"}
             </Typography>
           </Button>
         </TableCell>

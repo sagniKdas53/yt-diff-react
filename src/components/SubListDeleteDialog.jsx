@@ -40,22 +40,43 @@ function SubListDeleteDialog({ open, payload, onClose, onConfirm }) {
           ? "Delete video from playlist"
           : "Delete"
     : "Delete";
+  const name = payload
+    ? payload.title || payload.videoUrl || "this video"
+    : null;
+  // Each flavour takes away a row, a file or both, and none of them can be
+  // brought back from here.
+  const irreversible = Boolean(
+    payload &&
+    (payload.cleanUp ||
+      payload.deleteVideoMappings ||
+      payload.deleteVideosInDB),
+  );
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="confirm-delete-title-sub">
-      <DialogTitle id="confirm-delete-title-sub">Confirm delete</DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      aria-labelledby="confirm-delete-title-sub"
+    >
+      <DialogTitle id="confirm-delete-title-sub">
+        {name ? `Delete ${name}?` : "Confirm delete"}
+      </DialogTitle>
       <DialogContent>
         <Typography variant="body2">
           {payload ? (
             <>
-              Are you sure you want to{" "}
-              <strong>{actionLabel}</strong> for video{" "}
-              <strong>{payload.title}</strong>?
+              Are you sure you want to <strong>{actionLabel}</strong> for video{" "}
+              <strong>{name}</strong>?
             </>
           ) : (
             "Are you sure you want to perform this delete operation?"
           )}
         </Typography>
+        {irreversible && (
+          <Typography variant="body2" sx={{ mt: 1 }} color="error">
+            This can&apos;t be undone.
+          </Typography>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} color="primary">

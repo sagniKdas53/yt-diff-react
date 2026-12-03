@@ -33,6 +33,7 @@ import {
   useUnlistedGroups,
 } from "../hooks/useUnlistedGroups.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE, UNLISTED } from "../router/routes.js";
+import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 
 /** The row styling the playlists table uses, so both lists read alike. */
@@ -52,7 +53,7 @@ const NO_REPORT = () => {};
  */
 function GroupRow({ label, count, open, onLoad, children }) {
   return (
-    <TableRow hover tabIndex={-1} sx={ROW_SX}>
+    <TableRow hover selected={open} tabIndex={-1} sx={ROW_SX}>
       <TableCell
         align="left"
         sx={{ width: "75%" }}
@@ -77,7 +78,7 @@ function GroupRow({ label, count, open, onLoad, children }) {
           aria-label={`List ${label}`}
           onClick={onLoad}
         >
-          <Typography variant="button">{open ? "DONE" : "LIST"}</Typography>
+          <Typography variant="button">{open ? "OPEN" : "LIST"}</Typography>
         </Button>
       </TableCell>
     </TableRow>
@@ -159,7 +160,6 @@ export default function UnlistedGroups({
   initialPage = 0,
   initialRowsPerPage = DEFAULT_PLAYLIST_PAGE_SIZE,
   onPaginationChange = NO_REPORT,
-  isMobile = false,
 }) {
   const api = useApiClient();
   const { setSnack } = useContext(NotificationContext);
@@ -323,9 +323,9 @@ export default function UnlistedGroups({
         </Table>
       </TableContainer>
       <TablePagination
-        rowsPerPageOptions={[10, 25, 50]}
+        rowsPerPageOptions={pageSizeOptions([10, 25, 50], rowsPerPage)}
         component="div"
-        labelRowsPerPage={isMobile ? "IC:" : "Item count:"}
+        labelRowsPerPage={PER_PAGE_LABEL}
         count={channelCount}
         rowsPerPage={rowsPerPage}
         page={channelCount > 0 ? page : 0}
@@ -376,5 +376,4 @@ UnlistedGroups.propTypes = {
   initialPage: PropTypes.number,
   initialRowsPerPage: PropTypes.number,
   onPaginationChange: PropTypes.func,
-  isMobile: PropTypes.bool,
 };

@@ -8,6 +8,54 @@ import { useTheme } from "@mui/material/styles";
 import PropTypes from "prop-types";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import { useState } from "react";
+
+/** Past this many pages a menu of every page number is too long to use. */
+const MENU_PAGE_LIMIT = 50;
+
+/**
+ * The page box for a long list: type a page and press Enter, or leave the
+ * field. Out-of-range numbers go to the nearest end, so 999 is the last page
+ * and 0 the first.
+ */
+function PageNumberField({ page, pageCount, onPageChange }) {
+  const [draft, setDraft] = useState(/** @type {?string} */ (null));
+  const commit = () => {
+    if (draft === null) return;
+    const typed = Number.parseInt(draft, 10);
+    setDraft(null);
+    if (Number.isNaN(typed)) return;
+    const target = Math.min(pageCount, Math.max(1, typed)) - 1;
+    if (target !== page) onPageChange(null, target);
+  };
+  return (
+    <TextField
+      type="number"
+      variant="standard"
+      size="small"
+      value={draft ?? String(page + 1)}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+      }}
+      inputProps={{
+        "aria-label": "page number",
+        min: 1,
+        max: pageCount,
+        style: { width: `${String(pageCount).length + 2}ch` },
+      }}
+      sx={{ m: 0, p: 0, verticalAlign: "middle" }}
+    />
+  );
+}
+
+PageNumberField.propTypes = {
+  page: PropTypes.number.isRequired,
+  pageCount: PropTypes.number.isRequired,
+  onPageChange: PropTypes.func.isRequired,
+};
 
 export default function TablePaginationActions({
   count,
@@ -16,6 +64,7 @@ export default function TablePaginationActions({
   onPageChange,
 }) {
   const theme = useTheme();
+  const pageCount = Math.max(1, Math.ceil(count / rowsPerPage));
 
   const handleFirstPageButtonClick = (event) => {
     onPageChange(event, 0);
@@ -57,31 +106,39 @@ export default function TablePaginationActions({
                 sx={{ m: 0, p: 0, display: 'inline-block' }}>
                     {page + 1} / {Math.max(1, Math.ceil(count / rowsPerPage))}
             </Typography> */}
-      <Select
-        value={page + 1}
-        onChange={(e) => {
-          const newPage = Math.max(
-            0,
-            Math.min(Math.ceil(count / rowsPerPage) - 1, e.target.value - 1),
-          );
-          onPageChange(null, newPage);
-        }}
-        inputProps={{
-          "aria-label": "page number",
-        }}
-        sx={{ m: 0, p: 0 }}
-        autoWidth
-        variant="standard"
-      >
-        {Array.from(
-          { length: Math.max(1, Math.ceil(count / rowsPerPage)) },
-          (_, i) => i + 1,
-        ).map((pageNum) => (
-          <MenuItem key={pageNum} value={pageNum}>
-            {pageNum}
-          </MenuItem>
-        ))}
-      </Select>
+      {pageCount > MENU_PAGE_LIMIT ? (
+        <PageNumberField
+          page={page}
+          pageCount={pageCount}
+          onPageChange={onPageChange}
+        />
+      ) : (
+        <Select
+          value={page + 1}
+          onChange={(e) => {
+            const newPage = Math.max(
+              0,
+              Math.min(Math.ceil(count / rowsPerPage) - 1, e.target.value - 1),
+            );
+            onPageChange(null, newPage);
+          }}
+          inputProps={{
+            "aria-label": "page number",
+          }}
+          sx={{ m: 0, p: 0 }}
+          autoWidth
+          variant="standard"
+        >
+          {Array.from(
+            { length: Math.max(1, Math.ceil(count / rowsPerPage)) },
+            (_, i) => i + 1,
+          ).map((pageNum) => (
+            <MenuItem key={pageNum} value={pageNum}>
+              {pageNum}
+            </MenuItem>
+          ))}
+        </Select>
+      )}
       <IconButton
         onClick={handleNextButtonClick}
         disabled={page >= Math.ceil(count / rowsPerPage) - 1}
