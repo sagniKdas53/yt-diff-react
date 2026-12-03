@@ -97,4 +97,47 @@ describe("Pagination Component (Desktop)", () => {
     
     expect(onPageChange).toHaveBeenCalledWith(null, 3); // index 3 for page 4
   });
+
+  test("past 50 pages, the page control is a number field", () => {
+    const onPageChange = vi.fn();
+    render(
+      <ThemeProvider theme={theme}>
+        <TablePaginationActions
+          count={600}
+          page={4}
+          rowsPerPage={10}
+          onPageChange={onPageChange}
+        />
+      </ThemeProvider>,
+    );
+    const field = screen.getByLabelText("page number");
+    expect(field).toHaveAttribute("type", "number");
+    expect(field).toHaveValue(5);
+
+    fireEvent.change(field, { target: { value: "999" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onPageChange).toHaveBeenLastCalledWith(null, 59);
+
+    fireEvent.change(field, { target: { value: "0" } });
+    fireEvent.blur(field);
+    expect(onPageChange).toHaveBeenLastCalledWith(null, 0);
+
+    fireEvent.change(field, { target: { value: "12" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onPageChange).toHaveBeenLastCalledWith(null, 11);
+  });
+
+  test("50 pages or fewer keep the page menu", () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <TablePaginationActions
+          count={500}
+          page={0}
+          rowsPerPage={10}
+          onPageChange={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+  });
 });

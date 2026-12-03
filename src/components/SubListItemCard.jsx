@@ -16,12 +16,14 @@ import Chip from "@mui/material/Chip";
 import ButtonGroup from "@mui/material/ButtonGroup";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
+import Skeleton from "@mui/material/Skeleton";
 
 import { PlayArrow as PlayArrowIcon } from "@mui/icons-material";
 import { PlaylistRemove as PlaylistRemoveIcon } from "@mui/icons-material";
 import { DeleteSweep as DeleteSweepIcon } from "@mui/icons-material";
 import { DeleteForever as DeleteForeverIcon } from "@mui/icons-material";
 import { FileDownload as FileDownloadIcon } from "@mui/icons-material";
+import { CloudDownloadOutlined as CloudDownloadOutlinedIcon } from "@mui/icons-material";
 import { Queue as QueueIcon } from "@mui/icons-material";
 import { CloudSync as CloudSyncIcon } from "@mui/icons-material";
 import { Shield as ShieldIcon } from "@mui/icons-material";
@@ -90,6 +92,8 @@ function formatExpiry(botExpiresAt) {
  * @property {number} index
  * @property {number} mediaHeight
  * @property {string} [thumbUrl]
+ * @property {boolean} [thumbFailed] - The local thumbnail could not be
+ *   signed, so there is nothing to wait for.
  * @property {string} playlistDirectory
  * @property {boolean} isQueued
  * @property {number} [queuePosition]
@@ -103,6 +107,8 @@ function formatExpiry(botExpiresAt) {
  * @property {(id: string) => void} onDeleteDownloaded
  * @property {(id: string) => void} onDeleteDB
  * @property {(saveDirectory: string, fileName: string) => void} onDownloadFile
+ * @property {(index: number) => (void | Promise<unknown>)} [onQueueDownload]
+ *   Queues this one video, for a row with no file yet.
  */
 
 /**
@@ -120,6 +126,7 @@ const SubListItemCard = memo(
     index,
     mediaHeight,
     thumbUrl,
+    thumbFailed = false,
     playlistDirectory,
     isQueued,
     queuePosition,
@@ -131,6 +138,7 @@ const SubListItemCard = memo(
     onDeleteDownloaded,
     onDeleteDB,
     onDownloadFile,
+    onQueueDownload,
   }) {
     const theme = useTheme();
     /** @type {RowMeta} */
@@ -181,6 +189,44 @@ const SubListItemCard = memo(
       serverExpiry && serverExpiry !== keptExpiry
         ? formatExpiry(serverExpiry)
         : null;
+
+    // Between the click and the queue state arriving, the icon would still
+    // look pressable, and a second click would queue the video twice.
+    const [queueing, setQueueing] = useState(false);
+    const queueInFlightRef = useRef(false);
+    const queueThis = async () => {
+      if (!onQueueDownload || queueInFlightRef.current) return;
+      queueInFlightRef.current = true;
+      setQueueing(true);
+      try {
+        await onQueueDownload(index);
+      } finally {
+        queueInFlightRef.current = false;
+        setQueueing(false);
+      }
+    };
+    const queueDisabled =
+      !onQueueDownload || queueing || isQueued || isActivelyDownloading;
+
+    const placeholder =
+      assetBase +
+      (meta.downloadStatus
+        ? theme.palette.mode === "light"
+          ? "/404-light.png"
+          : "/404.png"
+        : theme.palette.mode === "light"
+          ? "/204-light.png"
+          : "/204.png");
+    // A saved video's own thumbnail is signed and fetched after the row
+    // arrives. Showing the online one meanwhile flashes one picture and then
+    // another, so the card waits for it instead.
+    const awaitingLocalThumb = Boolean(
+      meta.downloadStatus && meta.thumbNailFile && !thumbUrl && !thumbFailed,
+    );
+    const wantedSrc = thumbUrl || meta.onlineThumbnail || placeholder;
+    // Keyed to the source that failed, so a new thumbnail gets its own try.
+    const [failedSrc, setFailedSrc] = useState(/** @type {?string} */ (null));
+    const imageSrc = failedSrc === wantedSrc ? placeholder : wantedSrc;
 
     const [syncing, setSyncing] = useState(false);
     // `syncing` state alone does not close the gap between a click and the
@@ -318,31 +364,28 @@ const SubListItemCard = memo(
             bgcolor: "black",
           }}
         >
-          <CardMedia
-            component="img"
-            height={mediaHeight}
-            image={
-              thumbUrl
-                ? thumbUrl
-                : meta.onlineThumbnail
-                  ? meta.onlineThumbnail
-                  : meta.downloadStatus
-                    ? assetBase +
-                      (theme.palette.mode === "light"
-                        ? "/404-light.png"
-                        : "/404.png")
-                    : assetBase +
-                      (theme.palette.mode === "light"
-                        ? "/204-light.png"
-                        : "/204.png")
-            }
-            alt={meta.title}
-            loading="lazy"
-            sx={{
-              opacity: meta.downloadStatus ? 0.7 : 1,
-              objectFit: "contain",
-            }}
-          />
+          {awaitingLocalThumb ? (
+            <Skeleton
+              variant="rectangular"
+              height={mediaHeight}
+              data-testid="thumbnail-skeleton"
+              sx={{ bgcolor: "grey.900" }}
+            />
+          ) : (
+            <CardMedia
+              component="img"
+              height={mediaHeight}
+              image={imageSrc}
+              alt={meta.title}
+              loading="lazy"
+              // The placeholder failing too is the end of it: going back to
+              // the thumbnail would fail again, and so on forever.
+              onError={() => {
+                if (imageSrc !== placeholder) setFailedSrc(imageSrc);
+              }}
+              sx={{ objectFit: "contain" }}
+            />
+          )}
           {meta.downloadStatus && (
             <IconButton
               onClick={() => onPlay(index)}
@@ -456,23 +499,44 @@ const SubListItemCard = memo(
                 </IconButton>
               </Tooltip>
             )}
-            <Tooltip title="Download file">
-              <IconButton
-                onClick={() =>
-                  onDownloadFile(
-                    meta.saveDirectory ?? playlistDirectory,
-                    meta.fileName,
-                  )
+            {meta.downloadStatus ? (
+              <Tooltip title="Download file">
+                <IconButton
+                  onClick={() =>
+                    onDownloadFile(
+                      meta.saveDirectory ?? playlistDirectory,
+                      meta.fileName,
+                    )
+                  }
+                  aria-label="download file"
+                  size="large"
+                >
+                  <FileDownloadIcon color="success" sx={{ pt: 0.3 }} />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <Tooltip
+                title={
+                  isActivelyDownloading
+                    ? "Downloading"
+                    : isQueued
+                      ? "Queued"
+                      : "Queue download"
                 }
-                aria-label="download file"
-                size="large"
               >
-                <FileDownloadIcon
-                  color={meta.downloadStatus ? "success" : "disabled"}
-                  sx={{ pt: 0.3 }}
-                />
-              </IconButton>
-            </Tooltip>
+                {/* A disabled button fires no events, so the tooltip hangs off a wrapper. */}
+                <span>
+                  <IconButton
+                    onClick={() => void queueThis()}
+                    disabled={queueDisabled}
+                    aria-label="queue download"
+                    size="large"
+                  >
+                    <CloudDownloadOutlinedIcon sx={{ pt: 0.3 }} />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
             {partialChip && (
               <Tooltip title="Fetch missing extras">
                 <IconButton
@@ -531,6 +595,7 @@ SubListItemCard.propTypes = {
   index: PropTypes.number.isRequired,
   mediaHeight: PropTypes.number.isRequired,
   thumbUrl: PropTypes.string,
+  thumbFailed: PropTypes.bool,
   playlistDirectory: PropTypes.string.isRequired,
   isQueued: PropTypes.bool.isRequired,
   queuePosition: PropTypes.number,
@@ -543,6 +608,7 @@ SubListItemCard.propTypes = {
   onDeleteDownloaded: PropTypes.func.isRequired,
   onDeleteDB: PropTypes.func.isRequired,
   onDownloadFile: PropTypes.func.isRequired,
+  onQueueDownload: PropTypes.func,
 };
 
 export default SubListItemCard;

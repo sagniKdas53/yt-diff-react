@@ -2,6 +2,7 @@ import { Close as CloseIcon } from "@mui/icons-material";
 import MuiAlert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
+import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
@@ -119,6 +120,8 @@ const themeObj = (theme) =>
  * @property {import("@mui/material").AlertColor} [severity]
  * @property {import("@mui/material").SxProps} [sx]
  * @property {() => void} [onClose]
+ * @property {import("react").ReactNode} [action] - A button shown before
+ *   the close button, such as Open.
  * @property {import("react").ReactNode} [children]
  */
 
@@ -145,7 +148,7 @@ const Alert = forwardRef(
    * @param {AlertProps} props
    * @param {import("react").Ref<HTMLDivElement>} ref
    */
-  function Alert({ severity, sx, onClose, children }, ref) {
+  function Alert({ severity, sx, onClose, action, children }, ref) {
     return (
       <MuiAlert
         elevation={6}
@@ -154,6 +157,23 @@ const Alert = forwardRef(
         severity={severity}
         sx={sx}
         onClose={onClose}
+        // MUI shows `action` in place of the close button, so a toast with
+        // an action carries its own close button after it.
+        action={
+          action ? (
+            <>
+              {action}
+              <IconButton
+                size="small"
+                aria-label="close"
+                color="inherit"
+                onClick={onClose}
+              >
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </>
+          ) : undefined
+        }
       >
         {children}
       </MuiAlert>
@@ -173,6 +193,10 @@ Alert.propTypes = {
   // The validator is the right one at runtime — only the two upstream type
   // packages disagree — so the cast is confined to this seam.
   children:
+    /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
+      PropTypes.node
+    ),
+  action:
     /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
       PropTypes.node
     ),
@@ -223,6 +247,7 @@ export default function App() {
   const {
     snackMsg,
     snackSeverity,
+    snackAction,
     showSnackbar,
     setSnackVisibility,
     setSnack,
@@ -289,22 +314,18 @@ export default function App() {
   );
 
   /**
-   * The app moved itself. A background listing finishing and pulling the view
-   * to its playlist is not a place the user asked to be, so it must not become
-   * an entry they have to press Back through to leave.
+   * Where a toast's Open button goes. The socket handlers no longer move the
+   * view by themselves; they offer Open, and pressing it is a navigation the
+   * user asked for, so it is a history entry Back returns from.
    */
-  const replacePlayListUrl = useCallback(
+  const openPlayListUrl = useCallback(
     (url, options = {}) =>
-      navigate(
-        {
-          playlistUrl: url,
-          videoUrl: options.preserveVideo ? routeVideoUrl : null,
-          videoPage:
-            options.videoPage ?? (options.preserveVideo ? routeVideoPage : 0),
-        },
-        { replace: true },
-      ),
-    [navigate, routeVideoUrl, routeVideoPage],
+      navigate({
+        playlistUrl: url,
+        videoUrl: null,
+        videoPage: options.videoPage ?? 0,
+      }),
+    [navigate],
   );
 
   /**
@@ -489,9 +510,8 @@ export default function App() {
     syncQueueFromBackend,
     videoUrlRef,
     playListUrlRef,
-    // Replaces: see `replacePlayListUrl`. Nothing in here is a navigation the
-    // user asked for.
-    setPlayListUrl: replacePlayListUrl,
+    // Only the toasts' Open buttons call this: see `openPlayListUrl`.
+    setPlayListUrl: openPlayListUrl,
     setPlayListIndex,
     setSubListIndex,
     setReFetchPlaylist,
@@ -925,6 +945,20 @@ export default function App() {
               onClose={() => setSnackVisibility(false)}
               severity={snackSeverity}
               sx={{ width: "100%" }}
+              action={
+                snackAction ? (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => {
+                      setSnackVisibility(false);
+                      snackAction.onClick();
+                    }}
+                  >
+                    {snackAction.label}
+                  </Button>
+                ) : undefined
+              }
             >
               {snackMsg}
             </Alert>

@@ -178,6 +178,122 @@ describe("SubListItemCard Component (Desktop)", () => {
     expect(onDownloadFile).toHaveBeenCalledWith("/downloads", "file.mp4");
   });
 
+  describe("the download icon", () => {
+    const renderCard = (props) =>
+      render(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard {...defaultProps} {...props} />
+        </ThemeProvider>,
+      );
+
+    test("a saved video's icon downloads the file", () => {
+      const onDownloadFile = vi.fn();
+      const onQueueDownload = vi.fn();
+      renderCard({ element: mockElementDownloaded, onDownloadFile, onQueueDownload });
+      fireEvent.click(screen.getByRole("button", { name: "download file" }));
+      expect(onDownloadFile).toHaveBeenCalledWith("/downloads", "file.mp4");
+      expect(onQueueDownload).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "queue download" })).toBeNull();
+    });
+
+    test("a video with no file queues a download, once however often it is clicked", async () => {
+      let finish;
+      const onQueueDownload = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const onDownloadFile = vi.fn();
+      renderCard({ element: mockElementNotDownloaded, onQueueDownload, onDownloadFile });
+      const icon = screen.getByRole("button", { name: "queue download" });
+      expect(icon.querySelector("svg[data-testid='CloudDownloadOutlinedIcon']")).not.toBeNull();
+      fireEvent.click(icon);
+      fireEvent.click(icon);
+      expect(onQueueDownload).toHaveBeenCalledTimes(1);
+      expect(onQueueDownload).toHaveBeenCalledWith(0);
+      expect(onDownloadFile).not.toHaveBeenCalled();
+      await waitFor(() => expect(icon).toBeDisabled());
+      finish(["https://youtube.com/watch?v=456"]);
+      await waitFor(() => expect(icon).not.toBeDisabled());
+    });
+
+    test("the icon is disabled while that video is queued or downloading", () => {
+      const { rerender } = renderCard({
+        element: mockElementNotDownloaded,
+        onQueueDownload: vi.fn(),
+        isQueued: true,
+      });
+      expect(screen.getByRole("button", { name: "queue download" })).toBeDisabled();
+      rerender(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard
+            {...defaultProps}
+            element={mockElementNotDownloaded}
+            onQueueDownload={vi.fn()}
+            isActivelyDownloading
+          />
+        </ThemeProvider>,
+      );
+      expect(screen.getByRole("button", { name: "queue download" })).toBeDisabled();
+    });
+
+    test("the tooltip says Queue download when there is no file", async () => {
+      renderCard({ element: mockElementNotDownloaded, onQueueDownload: vi.fn() });
+      fireEvent.mouseOver(screen.getByRole("button", { name: "queue download" }));
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Queue download");
+    });
+
+    test("a downloaded video's thumbnail is at full opacity", () => {
+      renderCard({ element: mockElementDownloaded });
+      const img = screen.getByRole("img", { name: "Downloaded Video File" });
+      expect(window.getComputedStyle(img).opacity).not.toBe("0.7");
+      // The play button is what marks a saved video now.
+      expect(screen.getByRole("button", { name: "play video" })).toBeInTheDocument();
+    });
+  });
+
+  describe("thumbnails", () => {
+    const saved = {
+      ...mockElementDownloaded,
+      video_metadatum: {
+        ...mockElementDownloaded.video_metadatum,
+        thumbNailFile: "thumb.jpg",
+        onlineThumbnail: "https://i.ytimg.com/vi/123/hq.jpg",
+      },
+    };
+    const renderThumb = (props) =>
+      render(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard {...defaultProps} {...props} />
+        </ThemeProvider>,
+      );
+
+    test("a downloaded row waits for its local thumbnail", () => {
+      const { rerender } = renderThumb({ element: saved, thumbUrl: undefined });
+      expect(screen.getByTestId("thumbnail-skeleton")).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: "Downloaded Video File" })).toBeNull();
+      rerender(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard {...defaultProps} element={saved} thumbUrl="blob:local-thumb" />
+        </ThemeProvider>,
+      );
+      expect(screen.queryByTestId("thumbnail-skeleton")).toBeNull();
+      expect(screen.getByRole("img", { name: "Downloaded Video File" })).toHaveAttribute(
+        "src",
+        "blob:local-thumb",
+      );
+    });
+
+    test("a failed image falls back to the placeholder", () => {
+      renderThumb({ element: mockElementNotDownloaded, thumbUrl: "https://broken/thumb.jpg" });
+      const img = screen.getByRole("img", { name: "Online Only Video" });
+      expect(img).toHaveAttribute("src", "https://broken/thumb.jpg");
+      fireEvent.error(img);
+      expect(img.getAttribute("src")).toMatch(/\/204(-light)?\.png$/);
+    });
+  });
+
   describe("partial downloads", () => {
     const partialRow = (missingExtras, reason) => ({
       id: "video_789",

@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import App from "../../src/components/App.jsx";
 import AppProviders from "../../src/AppProviders.jsx";
@@ -191,7 +191,7 @@ describe("App — batch re-index signalling (Desktop)", () => {
     );
   });
 
-  test("outside a batch a completed playlist still auto-loads", async () => {
+  test("a playlist finishing with nothing open offers Open and does not navigate", async () => {
     await renderApp();
 
     await fire("listing-playlist-complete", {
@@ -202,7 +202,26 @@ describe("App — batch re-index signalling (Desktop)", () => {
     });
 
     expect(screen.getByTestId("mock-playlist")).toHaveTextContent(
-      "current:url_1",
+      "current:init",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("mock-playlist")).toHaveTextContent(
+        "current:url_1",
+      ),
+    );
+  });
+
+  test("a chunk finishing does not navigate", async () => {
+    await renderApp();
+    await fire("listing-playlist-chunk-complete", {
+      url: "url_2",
+      playlistTitle: "Chunky",
+      processedChunks: 1,
+      seekPlaylistListTo: 0,
+    });
+    expect(screen.getByTestId("mock-playlist")).toHaveTextContent(
+      "current:init",
     );
   });
 
@@ -221,15 +240,15 @@ describe("App — batch re-index signalling (Desktop)", () => {
     expect(notificationTexts()).toContain(
       "Batch re-index complete — 198/200 (2 failed)",
     );
-    // Batch cleared: a later playlist completion behaves normally again.
+    // Batch cleared: a later playlist completion takes the normal path again.
     await fire("listing-playlist-complete", {
       url: "url_9",
       playlistTitle: "After Batch",
       processedChunks: 1,
       seekPlaylistListTo: 0,
     });
-    expect(screen.getByTestId("mock-playlist")).toHaveTextContent(
-      "current:url_9",
+    expect(notificationTexts()).toContain(
+      "Successfully imported playlist: After Batch",
     );
   });
 

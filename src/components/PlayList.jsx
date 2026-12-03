@@ -42,6 +42,7 @@ import { NotificationContext } from "../contexts/NotificationContext";
 import { ApiError } from "../api/client.js";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE } from "../router/routes.js";
+import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import PlayListItemRow from "./PlayListItemRow.jsx";
 import UnlistedGroups from "./UnlistedGroups.jsx";
@@ -116,6 +117,8 @@ function PlaylistsTable({
   // actual table data
   const [items, setItems] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
+  // Until the first answer, an empty table means "not yet", not "none".
+  const [loaded, setLoaded] = useState(false);
   // dialog stuff
   const [open, setOpen] = useState(false);
   // Long-button
@@ -243,6 +246,7 @@ function PlaylistsTable({
         if (active) {
           setItems(json_data["rows"]);
           setTotalItems(json_data["count"]);
+          setLoaded(true);
         }
       } catch (error) {
         if (active) {
@@ -507,6 +511,17 @@ function PlaylistsTable({
                 />
               );
             })}
+            {loaded && items.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={4} align="center">
+                  <Typography variant="body2" color="text.secondary">
+                    {query
+                      ? `No playlists match “${query}”.`
+                      : "No playlists yet. Add one with the + button."}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
         {/* Spacer so last rows can scroll above the FAB zone */}
@@ -525,9 +540,9 @@ function PlaylistsTable({
         </Fab>
       </Box>
       <TablePagination
-        rowsPerPageOptions={[10, 25, 50]}
+        rowsPerPageOptions={pageSizeOptions([10, 25, 50], rowsPerPage)}
         component="div"
-        labelRowsPerPage={isMobile ? "IC:" : "Item count:"}
+        labelRowsPerPage={PER_PAGE_LABEL}
         count={totalItems}
         rowsPerPage={rowsPerPage}
         page={!totalItems || totalItems <= 0 ? 0 : page}
@@ -736,7 +751,6 @@ function UnlistedPanel(/** @type {Record<string, any>} */ allProps) {
         initialPage={props.initialPage}
         initialRowsPerPage={props.initialRowsPerPage}
         onPaginationChange={props.onPaginationChange}
-        isMobile={props.isMobile}
       />
       <Box
         sx={{

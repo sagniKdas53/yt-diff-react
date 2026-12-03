@@ -206,7 +206,6 @@ export default function AddUrlsDialog({
               label="Rows per page"
               onChange={(event) => setRowsPerPageSubList(event.target.value)}
             >
-              <MenuItem value={1}>1</MenuItem>
               <MenuItem value={8}>8</MenuItem>
               <MenuItem value={16}>16</MenuItem>
               <MenuItem value={32}>32</MenuItem>

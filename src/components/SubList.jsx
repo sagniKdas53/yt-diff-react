@@ -8,6 +8,7 @@ import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import Fab from "@mui/material/Fab";
 import Grid from "@mui/material/Grid";
+import Skeleton from "@mui/material/Skeleton";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import { useTheme } from "@mui/material/styles";
@@ -44,6 +45,7 @@ import {
 import { useThumbnailUrls } from "../hooks/useThumbnailUrls.js";
 import { assetBase } from "../config.js";
 import { NO_FILTER } from "../router/routes.js";
+import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import SubListItemCard from "./SubListItemCard.jsx";
 import UnlistedFilters from "./UnlistedFilters.jsx";
@@ -119,8 +121,15 @@ function SubList({
   const [stop, setStop] = useState(() => (initialPage + 1) * rowsPerPage);
   const [page, setPage] = useState(() => initialPage);
   // actual table data
-  const { items, setItems, itemCount, playlistDirectory, playlistTitle } =
-    useSubListRows({
+  const {
+    items,
+    setItems,
+    itemCount,
+    playlistDirectory,
+    playlistTitle,
+    loading,
+    failed,
+  } = useSubListRows({
       api,
       start,
       stop,
@@ -162,7 +171,7 @@ function SubList({
       : (items[currentPlayerIndex]?.video_metadatum?.chapters ?? []);
 
   // Signed thumbnails for the visible rows, kept alive across expiries.
-  const { thumbUrls } = useThumbnailUrls({
+  const { thumbUrls, thumbFailed } = useThumbnailUrls({
     api,
     items,
     playlistDirectory,
@@ -535,6 +544,23 @@ function SubList({
       return next;
     });
   }
+
+  /** The card's download icon, for a row with no file: queues that one video. */
+  const queueOne = useCallback(
+    (index) => {
+      const item = items.at(index);
+      const url = item?.video_metadatum?.videoUrl;
+      if (!url) return Promise.resolve([]);
+      return queueDownloads([
+        {
+          url,
+          playlistUrl: loadedPlayList,
+          positionInPlaylist: item.positionInPlaylist || 0,
+        },
+      ]);
+    },
+    [items, loadedPlayList, queueDownloads],
+  );
 
   const getFileAndDownload = useCallback(
     async (saveDirectory, fileName) => {
@@ -923,6 +949,7 @@ function SubList({
                     index={index}
                     mediaHeight={mediaHeight}
                     thumbUrl={thumbUrls[thumb]}
+                    thumbFailed={Boolean(thumb && thumbFailed[thumb])}
                     playlistDirectory={playlistDirectory}
                     isQueued={isQueued}
                     queuePosition={queuePosition}
@@ -937,12 +964,54 @@ function SubList({
                     onDeleteDownloaded={handleDeleteDownloaded}
                     onDeleteDB={handleDeleteDB}
                     onDownloadFile={getFileAndDownload}
+                    onQueueDownload={queueOne}
                   />
                 </Grid>
               );
             })}
           </Grid>
-          {unlistedFiltered && itemCount === 0 && (
+          {loading && items.length === 0 && (
+            <Grid
+              container
+              spacing={2}
+              alignItems="stretch"
+              aria-label="loading videos"
+              aria-busy="true"
+            >
+              {Array.from({ length: Math.min(rowsPerPage, 8) }, (_, i) => (
+                <Grid item xs={12} sm={6} md={6} lg={3} key={i}>
+                  <Skeleton
+                    variant="rectangular"
+                    height={mediaHeight}
+                    data-testid="video-skeleton"
+                  />
+                  <Skeleton width="80%" />
+                  <Skeleton width="40%" />
+                </Grid>
+              ))}
+            </Grid>
+          )}
+          {!loading &&
+            !failed &&
+            itemCount === 0 &&
+            loadedPlayList !== "init" &&
+            !unlistedFiltered && (
+              <Box sx={{ textAlign: "center", py: 4 }}>
+                <Typography variant="body2" color="text.secondary">
+                  {query
+                    ? `No videos match “${query}”.`
+                    : loadedPlayList === "None"
+                      ? "Nothing in this group yet."
+                      : "This playlist has no videos yet."}
+                </Typography>
+                {query && (
+                  <Button size="small" sx={{ mt: 1 }} onClick={clearQuery}>
+                    Clear search
+                  </Button>
+                )}
+              </Box>
+            )}
+          {unlistedFiltered && itemCount === 0 && !loading && (
             <Box sx={{ textAlign: "center", py: 4 }}>
               <Typography variant="body2" color="text.secondary">
                 Nothing in this group matches these filters.
@@ -1009,9 +1078,9 @@ function SubList({
         )}
       </Box>
       <TablePagination
-        rowsPerPageOptions={[1, 8, 16, 32, 64]}
+        rowsPerPageOptions={pageSizeOptions([8, 16, 32, 64], rowsPerPage)}
         component="div"
-        labelRowsPerPage={isMobile ? "IC:" : "Item count:"}
+        labelRowsPerPage={PER_PAGE_LABEL}
         count={itemCount}
         rowsPerPage={rowsPerPage}
         page={page}

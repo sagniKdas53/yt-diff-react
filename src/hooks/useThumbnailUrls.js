@@ -21,10 +21,13 @@ const REFRESH_MARGIN_MS = 300000; // refresh 5 mins before expiry
  * @param {Array<{video_metadatum?: Object}> | []} deps.items - Current rows.
  * @param {string} deps.playlistDirectory - Fallback save directory.
  * @param {string} deps.loadedPlayList - Switching playlists resets everything.
- * @returns {{thumbUrls: Record<string, ?string>}}
+ * @returns {{thumbUrls: Record<string, ?string>, thumbFailed: Record<string, boolean>}}
+ *   `thumbFailed` names the thumbnails that could not be signed, or whose
+ *   request failed, so a card waiting for one can stop waiting.
  */
 export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList }) {
   const [thumbUrls, setThumbUrls] = useState({});
+  const [thumbFailed, setThumbFailed] = useState({});
   const thumbMetaRef = useRef({});
   const thumbRefreshTimerRef = useRef(null);
   // Consecutive failed refreshes. Cleared by any success, so a single blip
@@ -170,6 +173,7 @@ export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList
 
         if (data.status === "success" && data.files) {
           const updates = {};
+          const failures = {};
           Object.entries(data.files).forEach(([fileName, fileData]) => {
             if (fileData?.signedUrlId) {
               Reflect.set(
@@ -183,10 +187,12 @@ export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList
               });
             } else {
               Reflect.set(updates, fileName, null);
+              Reflect.set(failures, fileName, true);
               Reflect.deleteProperty(thumbMetaRef.current, fileName);
             }
           });
           setThumbUrls((prev) => ({ ...prev, ...updates }));
+          setThumbFailed((prev) => ({ ...prev, ...failures }));
           scheduleThumbnailRefresh();
         }
       } catch (_error) {
@@ -194,6 +200,11 @@ export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList
         // "in progress". Clearing the keys puts them back to undefined so a
         // later pass over `items` tries again instead of skipping them forever.
         forgetThumbnails(filesToFetch.map((f) => f.fileName));
+        setThumbFailed((prev) => {
+          const next = { ...prev };
+          for (const f of filesToFetch) Reflect.set(next, f.fileName, true);
+          return next;
+        });
       }
     };
 
@@ -209,6 +220,7 @@ export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList
     thumbMetaRef.current = {};
     refreshFailuresRef.current = 0;
     setThumbUrls({});
+    setThumbFailed({});
   }, [clearThumbnailRefreshTimer, loadedPlayList]);
 
   useEffect(() => {
@@ -217,5 +229,5 @@ export function useThumbnailUrls({ api, items, playlistDirectory, loadedPlayList
     };
   }, [clearThumbnailRefreshTimer]);
 
-  return { thumbUrls };
+  return { thumbUrls, thumbFailed };
 }
