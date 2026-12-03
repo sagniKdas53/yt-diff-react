@@ -99,7 +99,11 @@ const FILTER_PARAMS = Object.freeze({
   dateField: "date",
 });
 
-/** No filter. Shared so a route with none compares equal to the default. */
+/**
+ * No filter. Shared so a route with none compares equal to the default.
+ *
+ * @type {Readonly<UnlistedFilter>}
+ */
 export const NO_FILTER = Object.freeze({});
 
 /**

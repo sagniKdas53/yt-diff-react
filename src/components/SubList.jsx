@@ -3,6 +3,7 @@ import { ArrowBack as ArrowBackIcon } from "@mui/icons-material";
 import { Clear as ClearIcon } from "@mui/icons-material";
 import { Download as DownloadIcon } from "@mui/icons-material";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import Fab from "@mui/material/Fab";
@@ -17,6 +18,7 @@ import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import debounce from "lodash.debounce";
 import PropTypes from "prop-types";
@@ -37,8 +39,10 @@ import { useApiClient } from "../hooks/useApiClient.js";
 import { useSubListRows } from "../hooks/useSubListRows.js";
 import { useThumbnailUrls } from "../hooks/useThumbnailUrls.js";
 import { assetBase } from "../config.js";
+import { NO_FILTER } from "../router/routes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import SubListItemCard from "./SubListItemCard.jsx";
+import UnlistedFilters from "./UnlistedFilters.jsx";
 import SubListDeleteDialog from "./SubListDeleteDialog.jsx";
 import VideoPlayer from "./VideoPlayer.jsx";
 
@@ -93,6 +97,7 @@ function SubList({
   unlistedView = null,
   unlistedSaved = null,
   unlistedFilter,
+  setUnlistedFilter,
 }) {
   const { setSnack, addNotification } = useContext(NotificationContext);
   const { activeDownloads, queuedItems, queueDownloads } =
@@ -123,6 +128,12 @@ function SubList({
       saved: unlistedSaved,
       filter: unlistedFilter,
     });
+  // The filters belong to the Unlisted pile, so they show only there, and
+  // only when the parent can keep them in the route.
+  const showUnlistedFilters =
+    loadedPlayList === "None" && typeof setUnlistedFilter === "function";
+  const unlistedFiltered =
+    showUnlistedFilters && Object.keys(unlistedFilter ?? NO_FILTER).length > 0;
   const [selectedItems, updateSelected] = useState({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmPayload, setConfirmPayload] = useState(null);
@@ -837,6 +848,20 @@ function SubList({
                   }}
                 />
               </TableCell>
+              {showUnlistedFilters && (
+                <TableCell
+                  key="filters-head"
+                  align="center"
+                  style={{ minWidth: 10, paddingInline: "4px" }}
+                >
+                  <UnlistedFilters
+                    view={unlistedView}
+                    saved={unlistedSaved}
+                    filter={unlistedFilter ?? NO_FILTER}
+                    onChange={setUnlistedFilter}
+                  />
+                </TableCell>
+              )}
               <TableCell
                 key="saved-head"
                 align="center"
@@ -906,6 +931,20 @@ function SubList({
               );
             })}
           </Grid>
+          {unlistedFiltered && itemCount === 0 && (
+            <Box sx={{ textAlign: "center", py: 4 }}>
+              <Typography variant="body2" color="text.secondary">
+                Nothing in this group matches these filters.
+              </Typography>
+              <Button
+                size="small"
+                sx={{ mt: 1 }}
+                onClick={() => setUnlistedFilter(NO_FILTER)}
+              >
+                Clear filters
+              </Button>
+            </Box>
+          )}
         </Box>
         {/* FAB stack — bottom right: Add (bottom) + Download/Clear (above) */}
         <Box
