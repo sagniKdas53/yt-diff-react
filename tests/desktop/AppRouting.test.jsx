@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import App from "../../src/components/App.jsx";
@@ -209,9 +209,9 @@ describe("App — routing (Desktop)", () => {
     );
   });
 
-  test("an auto-navigation leaves no entry to press Back through", async () => {
-    // A listing finishing is not a place the user asked to be. It should move
-    // the view without becoming a stop on the way back out.
+  test("a listing finishing does not move you; its Open button does", async () => {
+    // A listing finishing is not a place the user asked to be, so it neither
+    // moves the view nor adds a stop on the way back out.
     await renderApp();
     const before = globalThis.history.length;
 
@@ -222,8 +222,13 @@ describe("App — routing (Desktop)", () => {
       seekPlaylistListTo: 0,
     });
 
-    expect(current()).toContain("current:https://yt/list?list=PLauto");
+    expect(current()).not.toContain("PLauto");
     expect(globalThis.history.length).toBe(before);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await waitFor(() =>
+      expect(current()).toContain("current:https://yt/list?list=PLauto"),
+    );
   });
 
   describe("pagination in the location", () => {

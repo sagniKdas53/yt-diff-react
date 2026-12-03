@@ -144,10 +144,11 @@ describe("useSocketEvents (Desktop)", () => {
     expect(setSubListIndex).not.toHaveBeenCalled();
   });
 
-  test("a listing event for Unlisted goes to page 1", () => {
+  test("a single item finishing does not move you off Unlisted; its Open goes to page 1", () => {
     const setPlayListUrl = vi.fn();
     const setSubListIndex = vi.fn();
     const setReFetchSubList = vi.fn();
+    const setSnack = vi.fn();
 
     render(
       <Harness
@@ -156,6 +157,7 @@ describe("useSocketEvents (Desktop)", () => {
         setPlayListUrl={setPlayListUrl}
         setSubListIndex={setSubListIndex}
         setReFetchSubList={setReFetchSubList}
+        setSnack={setSnack}
       />,
     );
 
@@ -167,10 +169,38 @@ describe("useSocketEvents (Desktop)", () => {
       });
     });
 
+    expect(setReFetchSubList).toHaveBeenCalled();
+    expect(setPlayListUrl).not.toHaveBeenCalled();
+    expect(setSubListIndex).not.toHaveBeenCalled();
+    const [message, type, action] = setSnack.mock.calls.at(-1);
+    expect([message, type, action.label]).toEqual(["New Bot Video", "success", "Open"]);
+
     // Unlisted is newest first: the new video is at the top of page 1, not at
     // the page its old oldest-first position (25, page 3 at 10 a page) names.
+    act(() => action.onClick());
     expect(setPlayListUrl).toHaveBeenCalledWith("None", { videoPage: 0 });
     expect(setSubListIndex).toHaveBeenCalledWith(0);
+  });
+
+  test("the first connection is silent, and a reconnect says so", () => {
+    const setSnack = vi.fn();
+    render(<Harness setSnack={setSnack} videoUrlRef={{ current: null }} />);
+    socket.emit = vi.fn();
+    act(() => socket.emitTo("init", { id: "c1", generation: "g1" }));
+    expect(setSnack).not.toHaveBeenCalled();
+    act(() => socket.emitTo("init", { id: "c2", generation: "g1" }));
+    expect(setSnack).toHaveBeenCalledWith("Reconnected to the server", "success");
+  });
+
+  test("no connection toast while the player is open", () => {
+    const setSnack = vi.fn();
+    render(
+      <Harness setSnack={setSnack} videoUrlRef={{ current: "https://e.com/v" }} />,
+    );
+    socket.emit = vi.fn();
+    act(() => socket.emitTo("init", { id: "c1", generation: "g1" }));
+    act(() => socket.emitTo("init", { id: "c2", generation: "g1" }));
+    expect(setSnack).not.toHaveBeenCalled();
   });
 
   test("handles job-paused by removing active download and syncing queue", () => {

@@ -15,7 +15,9 @@ import PropTypes from "prop-types";
  *   accepts: every call site passes "success", "error" or "info".
  * @property {boolean} showSnackbar - Whether the snackbar is showing.
  * @property {(visible: boolean) => void} setSnackVisibility
- * @property {(message: string, type?: import("@mui/material").AlertColor) => void} setSnack - Snackbar only.
+ * @property {?SnackAction} snackAction - The current snackbar's button, if any.
+ * @property {(message: string, type?: import("@mui/material").AlertColor, action?: SnackAction) => void} setSnack
+ *   Snackbar only. `action` adds a button to it, such as Open.
  * @property {(message: string, type?: import("@mui/material").AlertColor) => void} addNotification - Log only.
  * @property {(message: string, type?: import("@mui/material").AlertColor) => void} notify - Both at once.
  * @property {Array<{id: string, message: string, type: string}>} notifications
@@ -23,11 +25,19 @@ import PropTypes from "prop-types";
  * @property {(id: string) => void} dismissNotification - Removes one log entry.
  */
 
+/**
+ * A button on the snackbar, for something the person can choose to do about
+ * what it says rather than having it done for them.
+ *
+ * @typedef {{label: string, onClick: () => void}} SnackAction
+ */
+
 /** @type {NotificationContextValue} */
 const defaultValue = {
   snackMsg: "",
   snackSeverity: "success",
   showSnackbar: false,
+  snackAction: null,
   setSnackVisibility: () => {},
   notifications: [],
   setSnack: () => {},
@@ -54,13 +64,21 @@ export const NotificationProvider = ({ children }) => {
   const [snackSeverity, setSnackSeverity] = useState(
     /** @type {import("@mui/material").AlertColor} */ ("success"),
   );
+  const [snackAction, setSnackAction] = useState(
+    /** @type {?SnackAction} */ (null),
+  );
   const [notifications, setNotifications] = useState([]);
   const notificationRef = useRef(0);
 
   /** Transient toast only. */
   const setSnack = useCallback(
-    /** @param {string} message @param {import("@mui/material").AlertColor} [type] */
-    (message, type = "info") => {
+    /**
+     * @param {string} message
+     * @param {import("@mui/material").AlertColor} [type]
+     * @param {SnackAction} [action]
+     */
+    (message, type = "info", action) => {
+      setSnackAction(action ?? null);
       setSnackMsgTxt(message);
       setSnackSeverity(type);
       setSnackVisibility(true);
@@ -102,6 +120,7 @@ export const NotificationProvider = ({ children }) => {
       snackMsg,
       snackSeverity,
       showSnackbar,
+      snackAction,
       setSnackVisibility,
       notifications,
       setSnack,
@@ -113,6 +132,7 @@ export const NotificationProvider = ({ children }) => {
       snackMsg,
       snackSeverity,
       showSnackbar,
+      snackAction,
       notifications,
       setSnack,
       addNotification,

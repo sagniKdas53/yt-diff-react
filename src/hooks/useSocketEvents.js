@@ -179,6 +179,8 @@ export function useSocketEvents({
   });
 
   const connectionGenerationRef = useRef(null);
+  // Whether this tab has connected before, so a reconnect can say so.
+  const hasConnectedRef = useRef(false);
 
   useEffect(() => {
     if (!socket) return; // guard
@@ -228,7 +230,12 @@ export function useSocketEvents({
       syncQueue();
 
       toggleProgressCallBackRef.current(false);
-      setSnack("Connected to Backend", "success");
+      // The first connection is what you expect, so it says nothing. A
+      // reconnect is news, unless a video is playing: then it waits.
+      if (hasConnectedRef.current && !videoUrlRef?.current) {
+        setSnack("Reconnected to the server", "success");
+      }
+      hasConnectedRef.current = true;
       socket.emit("acknowledge", { data: "Connected", id: data.id });
     };
 
@@ -350,7 +357,6 @@ export function useSocketEvents({
         return;
       }
 
-      setSnack(`${data.playlistTitle}`, "success");
       const tag =
         "listing-playlist-complete-" +
         data.url +
@@ -363,17 +369,20 @@ export function useSocketEvents({
       // Always re-fetch the playlist list to show final status
       setReFetchPlaylist(tag);
 
-      if (current === "init") {
-        // Load the playlist if none is loaded
-        setPlayListUrl(data.url);
-        setPlayListIndex(data.seekPlaylistListTo);
-        triggerMobileSlideIfNeeded(data.playlistTitle);
-      } else if (current === data.url) {
+      if (current === data.url) {
         // If viewing the completed playlist, refresh the sublist
+        setSnack(`${data.playlistTitle}`, "success");
         setReFetchSubList(tag);
       } else {
-        // Just update the index
-        setPlayListIndex(data.seekPlaylistListTo);
+        // Nothing moves you by itself: the toast offers the playlist instead.
+        setSnack(`${data.playlistTitle}`, "success", {
+          label: "Open",
+          onClick: () => {
+            setPlayListUrl(data.url);
+            setPlayListIndex(data.seekPlaylistListTo);
+            triggerMobileSlideIfNeeded(data.playlistTitle);
+          },
+        });
       }
 
       addNotification(
@@ -401,14 +410,9 @@ export function useSocketEvents({
       // Always re-fetch the playlist list to show updated status/counts
       setReFetchPlaylist(tag);
 
-      // If the current url is init (i.e. No playlist is loaded) and the processed chunks is 1, then it is the first chunk so load it
-      if (current === "init" && data.processedChunks === 1) {
-        setPlayListUrl(data.url);
-        setPlayListIndex(data.seekPlaylistListTo);
-        triggerMobileSlideIfNeeded(data.playlistTitle || "");
-      }
-      // If the current url is the same as the data url, it means we are viewing the playlist being processed
-      else if (current === data.url) {
+      // Only the playlist being viewed refreshes; nothing navigates. The
+      // complete event offers the playlist when it is done.
+      if (current === data.url) {
         // Re-fetch the sublist to show new videos
         setReFetchSubList(tag);
         setPlayListIndex(data.seekPlaylistListTo);
@@ -435,16 +439,18 @@ export function useSocketEvents({
         "listing-single-item-complete-" + data.url + "-" + nowTag(),
       );
 
-      const current = playListUrlRef.current;
-      const isWatchingVideo = Boolean(videoUrlRef?.current);
-      if ((current === "init" || current === "None") && !isWatchingVideo) {
-        // Unlisted lists newest first, so a video just added is at the top
-        // of page 1. `seekSubListTo` is its position in the old
-        // oldest-first order, which would now point at the wrong page.
-        setPlayListUrl("None", { videoPage: 0 });
-        setSubListIndex(0);
-        triggerMobileSlideIfNeeded("Unlisted");
-      }
+      // Nothing moves you by itself: the toast offers Unlisted instead.
+      // Unlisted lists newest first, so a video just added is at the top of
+      // page 1; `seekSubListTo` is its position in the old oldest-first
+      // order, which would point at the wrong page.
+      const open = {
+        label: "Open",
+        onClick: () => {
+          setPlayListUrl("None", { videoPage: 0 });
+          setSubListIndex(0);
+          triggerMobileSlideIfNeeded("Unlisted");
+        },
+      };
 
       const existingPlaylists = Array.isArray(data.existingPlaylists)
         ? data.existingPlaylists
@@ -460,7 +466,7 @@ export function useSocketEvents({
           data.duplicateScope === "none"
             ? `${itemLabel} is already in None at position ${data.seekSubListTo}.`
             : `Duplicate video encountered and navigated to ${data.title}.`;
-        setSnack(duplicateMessage, "error");
+        setSnack(duplicateMessage, "error", open);
         addNotification(duplicateMessage, "error");
       } else if (data.addedFromDownloaded) {
         const sourcePosition =
@@ -471,10 +477,10 @@ export function useSocketEvents({
           sourcePosition !== null && firstExistingPlaylist?.title
             ? `Added ${data.title} to None. Already downloaded in ${firstExistingPlaylist.title} at position ${sourcePosition}.`
             : `Added ${data.title} to None.${playlistNote}`;
-        setSnack(loadedMessage, "success");
+        setSnack(loadedMessage, "success", open);
         addNotification(loadedMessage, "success");
       } else {
-        setSnack(`${data.title}`, "success");
+        setSnack(`${data.title}`, "success", open);
         addNotification(`Successfully loaded video: ${data.title}`, "success");
       }
     };
