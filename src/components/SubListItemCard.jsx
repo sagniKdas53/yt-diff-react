@@ -16,6 +16,7 @@ import Chip from "@mui/material/Chip";
 import ButtonGroup from "@mui/material/ButtonGroup";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
+import Skeleton from "@mui/material/Skeleton";
 
 import { PlayArrow as PlayArrowIcon } from "@mui/icons-material";
 import { PlaylistRemove as PlaylistRemoveIcon } from "@mui/icons-material";
@@ -204,6 +205,26 @@ const SubListItemCard = memo(
     const queueDisabled =
       !onQueueDownload || queueing || isQueued || isActivelyDownloading;
 
+    const placeholder =
+      assetBase +
+      (meta.downloadStatus
+        ? theme.palette.mode === "light"
+          ? "/404-light.png"
+          : "/404.png"
+        : theme.palette.mode === "light"
+          ? "/204-light.png"
+          : "/204.png");
+    // A saved video's own thumbnail is signed and fetched after the row
+    // arrives. Showing the online one meanwhile flashes one picture and then
+    // another, so the card waits for it instead.
+    const awaitingLocalThumb = Boolean(
+      meta.downloadStatus && meta.thumbNailFile && !thumbUrl,
+    );
+    const wantedSrc = thumbUrl || meta.onlineThumbnail || placeholder;
+    // Keyed to the source that failed, so a new thumbnail gets its own try.
+    const [failedSrc, setFailedSrc] = useState(/** @type {?string} */ (null));
+    const imageSrc = failedSrc === wantedSrc ? placeholder : wantedSrc;
+
     const [syncing, setSyncing] = useState(false);
     // `syncing` state alone does not close the gap between a click and the
     // re-render that disables the item, and two clicks in that window would
@@ -340,28 +361,24 @@ const SubListItemCard = memo(
             bgcolor: "black",
           }}
         >
-          <CardMedia
-            component="img"
-            height={mediaHeight}
-            image={
-              thumbUrl
-                ? thumbUrl
-                : meta.onlineThumbnail
-                  ? meta.onlineThumbnail
-                  : meta.downloadStatus
-                    ? assetBase +
-                      (theme.palette.mode === "light"
-                        ? "/404-light.png"
-                        : "/404.png")
-                    : assetBase +
-                      (theme.palette.mode === "light"
-                        ? "/204-light.png"
-                        : "/204.png")
-            }
-            alt={meta.title}
-            loading="lazy"
-            sx={{ objectFit: "contain" }}
-          />
+          {awaitingLocalThumb ? (
+            <Skeleton
+              variant="rectangular"
+              height={mediaHeight}
+              data-testid="thumbnail-skeleton"
+              sx={{ bgcolor: "grey.900" }}
+            />
+          ) : (
+            <CardMedia
+              component="img"
+              height={mediaHeight}
+              image={imageSrc}
+              alt={meta.title}
+              loading="lazy"
+              onError={() => setFailedSrc(imageSrc)}
+              sx={{ objectFit: "contain" }}
+            />
+          )}
           {meta.downloadStatus && (
             <IconButton
               onClick={() => onPlay(index)}

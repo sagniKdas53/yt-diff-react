@@ -168,4 +168,12 @@ describe("PlayList Component (Desktop)", () => {
       expect.anything()
     );
   });
+
+  test("an empty playlists list says so", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse({ count: 0, rows: [] }));
+    renderPlayList();
+    expect(
+      await screen.findByText("No playlists yet. Add one with the + button."),
+    ).toBeInTheDocument();
+  });
 });

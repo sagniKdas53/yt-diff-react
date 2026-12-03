@@ -253,6 +253,47 @@ describe("SubListItemCard Component (Desktop)", () => {
     });
   });
 
+  describe("thumbnails", () => {
+    const saved = {
+      ...mockElementDownloaded,
+      video_metadatum: {
+        ...mockElementDownloaded.video_metadatum,
+        thumbNailFile: "thumb.jpg",
+        onlineThumbnail: "https://i.ytimg.com/vi/123/hq.jpg",
+      },
+    };
+    const renderThumb = (props) =>
+      render(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard {...defaultProps} {...props} />
+        </ThemeProvider>,
+      );
+
+    test("a downloaded row waits for its local thumbnail", () => {
+      const { rerender } = renderThumb({ element: saved, thumbUrl: undefined });
+      expect(screen.getByTestId("thumbnail-skeleton")).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: "Downloaded Video File" })).toBeNull();
+      rerender(
+        <ThemeProvider theme={theme}>
+          <SubListItemCard {...defaultProps} element={saved} thumbUrl="blob:local-thumb" />
+        </ThemeProvider>,
+      );
+      expect(screen.queryByTestId("thumbnail-skeleton")).toBeNull();
+      expect(screen.getByRole("img", { name: "Downloaded Video File" })).toHaveAttribute(
+        "src",
+        "blob:local-thumb",
+      );
+    });
+
+    test("a failed image falls back to the placeholder", () => {
+      renderThumb({ element: mockElementNotDownloaded, thumbUrl: "https://broken/thumb.jpg" });
+      const img = screen.getByRole("img", { name: "Online Only Video" });
+      expect(img).toHaveAttribute("src", "https://broken/thumb.jpg");
+      fireEvent.error(img);
+      expect(img.getAttribute("src")).toMatch(/\/204(-light)?\.png$/);
+    });
+  });
+
   describe("partial downloads", () => {
     const partialRow = (missingExtras, reason) => ({
       id: "video_789",

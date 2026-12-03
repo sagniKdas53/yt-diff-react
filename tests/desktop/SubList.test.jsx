@@ -1,5 +1,5 @@
 import React from "react";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import SubList from "../../src/components/SubList.jsx";
 import { makeContexts, mockResponse, renderWithContexts } from "../contextHarness.jsx";
@@ -162,5 +162,49 @@ describe("SubList Component (Desktop)", () => {
     renderWithContexts(<SubList {...defaultProps} rowsPerPage={1} />, { contexts });
     await screen.findByText("Video Song One");
     expect(screen.getByRole("combobox", { name: /per page/i })).toHaveTextContent("1");
+  });
+
+  test("a loading list shows skeletons", async () => {
+    let answer;
+    globalThis.fetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderSubList();
+    expect((await screen.findAllByTestId("video-skeleton")).length).toBeGreaterThan(0);
+    await act(async () => answer(mockResponse(mockSubListResponse)));
+    await screen.findByText("Video Song One");
+    expect(screen.queryByTestId("video-skeleton")).toBeNull();
+  });
+
+  test("an empty playlist says so", async () => {
+    globalThis.fetch.mockResolvedValueOnce(
+      mockResponse({ count: 0, rows: [], saveDirectory: "", playlistTitle: "Empty" }),
+    );
+    renderSubList();
+    expect(await screen.findByText("This playlist has no videos yet.")).toBeInTheDocument();
+  });
+
+  test("no results says so and names the search", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse(mockSubListResponse));
+    renderSubList();
+    await screen.findByText("Video Song One");
+    globalThis.fetch.mockResolvedValue(
+      mockResponse({ count: 0, rows: [], saveDirectory: "", playlistTitle: "x" }),
+    );
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByLabelText("Best Songs Playlist"), {
+      target: { value: "zebra" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+    vi.useRealTimers();
+    expect(await screen.findByText(/No videos match “.*zebra.*”\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull(),
+    );
   });
 });

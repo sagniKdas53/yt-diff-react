@@ -117,6 +117,8 @@ function PlaylistsTable({
   // actual table data
   const [items, setItems] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
+  // Until the first answer, an empty table means "not yet", not "none".
+  const [loaded, setLoaded] = useState(false);
   // dialog stuff
   const [open, setOpen] = useState(false);
   // Long-button
@@ -244,6 +246,7 @@ function PlaylistsTable({
         if (active) {
           setItems(json_data["rows"]);
           setTotalItems(json_data["count"]);
+          setLoaded(true);
         }
       } catch (error) {
         if (active) {
@@ -508,6 +511,17 @@ function PlaylistsTable({
                 />
               );
             })}
+            {loaded && items.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={4} align="center">
+                  <Typography variant="body2" color="text.secondary">
+                    {query
+                      ? `No playlists match “${query}”.`
+                      : "No playlists yet. Add one with the + button."}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
         {/* Spacer so last rows can scroll above the FAB zone */}

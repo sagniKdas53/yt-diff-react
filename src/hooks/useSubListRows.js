@@ -29,7 +29,10 @@ import { ApiError } from "../api/client.js";
  *   itemCount: number,
  *   playlistDirectory: string,
  *   playlistTitle: string,
- * }}
+ *   loading: boolean,
+ *   failed: boolean,
+ * }} `loading` is true while a request is out; `failed` is true when the
+ *   last one did not come back with rows.
  */
 export function useSubListRows({
   api,
@@ -65,6 +68,8 @@ export function useSubListRows({
   const [itemCount, setItemCount] = useState(0);
   const [playlistDirectory, setPlaylistDirectory] = useState("init");
   const [playlistTitle, setPlaylistTitle] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     // Handle initial "init" playlist state, unless doing a global search
@@ -76,10 +81,13 @@ export function useSubListRows({
       setItemCount(0);
       setPlaylistDirectory("init");
       setPlaylistTitle("");
+      setLoading(false);
+      setFailed(false);
       return;
     }
 
     const abortController = new AbortController();
+    setLoading(true);
 
     (async () => {
       try {
@@ -104,8 +112,14 @@ export function useSubListRows({
         // `count` is a number in the contract; the parseInt here was guarding
         // against a string nobody had checked for.
         setItemCount(json_data["count"]);
+        setFailed(false);
+        setLoading(false);
       } catch (error) {
-        if (error instanceof ApiError && !abortController.signal.aborted) {
+        // An abort means a newer request owns the flags.
+        if (abortController.signal.aborted) return;
+        setFailed(true);
+        setLoading(false);
+        if (error instanceof ApiError) {
           // The table is the only place there is to say this, so the refusal
           // is rendered as the one row it can show.
           setItems([
@@ -132,5 +146,13 @@ export function useSubListRows({
     return () => abortController.abort();
   }, [api, start, stop, sort, query, loadedPlayList, reFetch, unlistedBody]);
 
-  return { items, setItems, itemCount, playlistDirectory, playlistTitle };
+  return {
+    items,
+    setItems,
+    itemCount,
+    playlistDirectory,
+    playlistTitle,
+    loading,
+    failed,
+  };
 }

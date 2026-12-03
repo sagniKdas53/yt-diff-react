@@ -8,6 +8,7 @@ import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import Fab from "@mui/material/Fab";
 import Grid from "@mui/material/Grid";
+import Skeleton from "@mui/material/Skeleton";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import { useTheme } from "@mui/material/styles";
@@ -116,8 +117,15 @@ function SubList({
   const [stop, setStop] = useState(() => (initialPage + 1) * rowsPerPage);
   const [page, setPage] = useState(() => initialPage);
   // actual table data
-  const { items, setItems, itemCount, playlistDirectory, playlistTitle } =
-    useSubListRows({
+  const {
+    items,
+    setItems,
+    itemCount,
+    playlistDirectory,
+    playlistTitle,
+    loading,
+    failed,
+  } = useSubListRows({
       api,
       start,
       stop,
@@ -950,7 +958,48 @@ function SubList({
               );
             })}
           </Grid>
-          {unlistedFiltered && itemCount === 0 && (
+          {loading && items.length === 0 && (
+            <Grid
+              container
+              spacing={2}
+              alignItems="stretch"
+              aria-label="loading videos"
+              aria-busy="true"
+            >
+              {Array.from({ length: Math.min(rowsPerPage, 8) }, (_, i) => (
+                <Grid item xs={12} sm={6} md={6} lg={3} key={i}>
+                  <Skeleton
+                    variant="rectangular"
+                    height={mediaHeight}
+                    data-testid="video-skeleton"
+                  />
+                  <Skeleton width="80%" />
+                  <Skeleton width="40%" />
+                </Grid>
+              ))}
+            </Grid>
+          )}
+          {!loading &&
+            !failed &&
+            itemCount === 0 &&
+            loadedPlayList !== "init" &&
+            !unlistedFiltered && (
+              <Box sx={{ textAlign: "center", py: 4 }}>
+                <Typography variant="body2" color="text.secondary">
+                  {query
+                    ? `No videos match “${query}”.`
+                    : loadedPlayList === "None"
+                      ? "Nothing in this group yet."
+                      : "This playlist has no videos yet."}
+                </Typography>
+                {query && (
+                  <Button size="small" sx={{ mt: 1 }} onClick={clearQuery}>
+                    Clear search
+                  </Button>
+                )}
+              </Box>
+            )}
+          {unlistedFiltered && itemCount === 0 && !loading && (
             <Box sx={{ textAlign: "center", py: 4 }}>
               <Typography variant="body2" color="text.secondary">
                 Nothing in this group matches these filters.

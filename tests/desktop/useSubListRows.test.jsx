@@ -211,4 +211,31 @@ describe("useSubListRows — Unlisted groups", () => {
     rerender(<Harness {...defaults} loadedPlayList="None" filter={{ site: "b" }} />);
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
   });
+
+  it("is loading while a request is out, and not after", async () => {
+    let answer;
+    api.post.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderRows();
+    expect(latest.loading).toBe(true);
+    expect(latest.failed).toBe(false);
+    await act(async () => answer(page([row("a", "First")])));
+    expect(latest.loading).toBe(false);
+    expect(latest.failed).toBe(false);
+  });
+
+  it("a refusal or a network failure is failed, not loading", async () => {
+    api.post.mockRejectedValueOnce(new ApiError(500, "boom"));
+    const view = renderRows();
+    await waitFor(() => expect(latest.failed).toBe(true));
+    expect(latest.loading).toBe(false);
+
+    api.post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    view.rerender(<Harness {...defaults} reFetch="1" />);
+    await waitFor(() => expect(latest.loading).toBe(false));
+    expect(latest.failed).toBe(true);
+  });
 });
