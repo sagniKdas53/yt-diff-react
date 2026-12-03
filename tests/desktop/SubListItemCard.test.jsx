@@ -244,6 +244,13 @@ describe("SubListItemCard Component (Desktop)", () => {
       expect(await screen.findByRole("tooltip")).toHaveTextContent("Queue download");
     });
 
+    test("a downloaded video's thumbnail is at full opacity", () => {
+      renderCard({ element: mockElementDownloaded });
+      const img = screen.getByRole("img", { name: "Downloaded Video File" });
+      expect(window.getComputedStyle(img).opacity).not.toBe("0.7");
+      // The play button is what marks a saved video now.
+      expect(screen.getByRole("button", { name: "play video" })).toBeInTheDocument();
+    });
   });
 
   describe("partial downloads", () => {

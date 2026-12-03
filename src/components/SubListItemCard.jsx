@@ -360,10 +360,7 @@ const SubListItemCard = memo(
             }
             alt={meta.title}
             loading="lazy"
-            sx={{
-              opacity: meta.downloadStatus ? 0.7 : 1,
-              objectFit: "contain",
-            }}
+            sx={{ objectFit: "contain" }}
           />
           {meta.downloadStatus && (
             <IconButton
