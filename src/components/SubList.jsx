@@ -1044,6 +1044,9 @@ function SubList({
             thumbUrls={thumbUrls}
             loadedPlayList={loadedPlayList}
             rowsPerPage={rowsPerPage}
+            straightThrough={
+              loadedPlayList === "None" && unlistedView === "clips"
+            }
           />
         )}
       </Dialog>

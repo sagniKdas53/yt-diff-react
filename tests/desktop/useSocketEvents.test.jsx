@@ -144,7 +144,7 @@ describe("useSocketEvents (Desktop)", () => {
     expect(setSubListIndex).not.toHaveBeenCalled();
   });
 
-  test("coordinates videoPage with seekSubListTo when navigating to Unlisted", () => {
+  test("a listing event for Unlisted goes to page 1", () => {
     const setPlayListUrl = vi.fn();
     const setSubListIndex = vi.fn();
     const setReFetchSubList = vi.fn();
@@ -153,7 +153,6 @@ describe("useSocketEvents (Desktop)", () => {
       <Harness
         playListUrlRef={{ current: "None" }}
         videoUrlRef={{ current: null }}
-        rowsPerPageSubListRef={{ current: 10 }}
         setPlayListUrl={setPlayListUrl}
         setSubListIndex={setSubListIndex}
         setReFetchSubList={setReFetchSubList}
@@ -168,8 +167,10 @@ describe("useSocketEvents (Desktop)", () => {
       });
     });
 
-    expect(setPlayListUrl).toHaveBeenCalledWith("None", { videoPage: 2 });
-    expect(setSubListIndex).toHaveBeenCalledWith(25);
+    // Unlisted is newest first: the new video is at the top of page 1, not at
+    // the page its old oldest-first position (25, page 3 at 10 a page) names.
+    expect(setPlayListUrl).toHaveBeenCalledWith("None", { videoPage: 0 });
+    expect(setSubListIndex).toHaveBeenCalledWith(0);
   });
 
   test("handles job-paused by removing active download and syncing queue", () => {
