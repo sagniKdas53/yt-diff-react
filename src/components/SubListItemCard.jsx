@@ -92,6 +92,8 @@ function formatExpiry(botExpiresAt) {
  * @property {number} index
  * @property {number} mediaHeight
  * @property {string} [thumbUrl]
+ * @property {boolean} [thumbFailed] - The local thumbnail could not be
+ *   signed, so there is nothing to wait for.
  * @property {string} playlistDirectory
  * @property {boolean} isQueued
  * @property {number} [queuePosition]
@@ -124,6 +126,7 @@ const SubListItemCard = memo(
     index,
     mediaHeight,
     thumbUrl,
+    thumbFailed = false,
     playlistDirectory,
     isQueued,
     queuePosition,
@@ -218,7 +221,7 @@ const SubListItemCard = memo(
     // arrives. Showing the online one meanwhile flashes one picture and then
     // another, so the card waits for it instead.
     const awaitingLocalThumb = Boolean(
-      meta.downloadStatus && meta.thumbNailFile && !thumbUrl,
+      meta.downloadStatus && meta.thumbNailFile && !thumbUrl && !thumbFailed,
     );
     const wantedSrc = thumbUrl || meta.onlineThumbnail || placeholder;
     // Keyed to the source that failed, so a new thumbnail gets its own try.
@@ -375,7 +378,11 @@ const SubListItemCard = memo(
               image={imageSrc}
               alt={meta.title}
               loading="lazy"
-              onError={() => setFailedSrc(imageSrc)}
+              // The placeholder failing too is the end of it: going back to
+              // the thumbnail would fail again, and so on forever.
+              onError={() => {
+                if (imageSrc !== placeholder) setFailedSrc(imageSrc);
+              }}
               sx={{ objectFit: "contain" }}
             />
           )}
@@ -588,6 +595,7 @@ SubListItemCard.propTypes = {
   index: PropTypes.number.isRequired,
   mediaHeight: PropTypes.number.isRequired,
   thumbUrl: PropTypes.string,
+  thumbFailed: PropTypes.bool,
   playlistDirectory: PropTypes.string.isRequired,
   isQueued: PropTypes.bool.isRequired,
   queuePosition: PropTypes.number,

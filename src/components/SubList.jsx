@@ -171,7 +171,7 @@ function SubList({
       : (items[currentPlayerIndex]?.video_metadatum?.chapters ?? []);
 
   // Signed thumbnails for the visible rows, kept alive across expiries.
-  const { thumbUrls } = useThumbnailUrls({
+  const { thumbUrls, thumbFailed } = useThumbnailUrls({
     api,
     items,
     playlistDirectory,
@@ -949,6 +949,7 @@ function SubList({
                     index={index}
                     mediaHeight={mediaHeight}
                     thumbUrl={thumbUrls[thumb]}
+                    thumbFailed={Boolean(thumb && thumbFailed[thumb])}
                     playlistDirectory={playlistDirectory}
                     isQueued={isQueued}
                     queuePosition={queuePosition}
