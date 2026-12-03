@@ -1,8 +1,16 @@
 import { Clear as ClearIcon } from "@mui/icons-material";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -11,10 +19,13 @@ import TableHead from "@mui/material/TableHead";
 import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import debounce from "lodash.debounce";
 import PropTypes from "prop-types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import { NotificationContext } from "../contexts/NotificationContext";
 
 import { useApiClient } from "../hooks/useApiClient.js";
 import {
@@ -36,6 +47,8 @@ const NO_REPORT = () => {};
 /**
  * One row: a name, its count, and the LIST button the playlist rows use,
  * marked the same way when its list is the one open.
+ *
+ * @param {{label: string, count?: number, open: boolean, onLoad: () => void, children?: import("react").ReactNode}} props
  */
 function GroupRow({ label, count, open, onLoad, children }) {
   return (
@@ -79,6 +92,58 @@ GroupRow.propTypes = {
   children: PropTypes.node,
 };
 
+/** The modes the playlist rows offer, less N/A, which is where a channel starts. */
+const WATCH_MODES = Object.freeze(["Start", "End", "Full"]);
+
+const NO_URL_REASON =
+  "No channel URL is stored for this channel, so it can't be watched.";
+
+/**
+ * The Watch select on a channel the filing job made. The job never indexes
+ * one, so it sits at N/A until a mode is chosen here, and choosing asks first,
+ * since the whole channel is then indexed.
+ */
+function ChannelWatch({ channel, onChoose }) {
+  const disabled = !channel.channelUrl;
+  const select = (
+    <FormControl variant="standard" sx={{ m: 0, minWidth: 80 }} size="small">
+      <Select
+        value="N/A"
+        disabled={disabled}
+        inputProps={{ "aria-label": `Watch ${channel.title}` }}
+        onChange={(event) => {
+          if (event.target.value !== "N/A")
+            onChoose(channel, event.target.value);
+        }}
+      >
+        <MenuItem value="N/A">N/A</MenuItem>
+        {WATCH_MODES.map((mode) => (
+          <MenuItem key={mode} value={mode}>
+            {mode}
+          </MenuItem>
+        ))}
+      </Select>
+    </FormControl>
+  );
+  if (!disabled) return select;
+  // A disabled control fires no events, so the reason hangs off a wrapper.
+  return (
+    <Tooltip title={NO_URL_REASON}>
+      <span data-testid="watch-disabled-reason" aria-label={NO_URL_REASON}>
+        {select}
+      </span>
+    </Tooltip>
+  );
+}
+
+ChannelWatch.propTypes = {
+  channel: PropTypes.shape({
+    title: PropTypes.string,
+    channelUrl: PropTypes.string,
+  }).isRequired,
+  onChoose: PropTypes.func.isRequired,
+};
+
 /**
  * The left panel in Unlisted mode: the six groups, then the channels the
  * filing job made, paged and filtered like the playlists list.
@@ -97,13 +162,20 @@ export default function UnlistedGroups({
   isMobile = false,
 }) {
   const api = useApiClient();
+  const { setSnack } = useContext(NotificationContext);
+  const [pendingWatch, setPendingWatch] = useState(
+    /** @type {?{playlistUrl: string, title: string, mode: import("../api/generated/apiTypes.js").ChannelsMonitorRequest["monitoringType"]}} */ (
+      null
+    ),
+  );
+  const [submitting, setSubmitting] = useState(false);
   const [page, setPage] = useState(initialPage);
   const [rowsPerPage, setRowsPerPage] = useState(initialRowsPerPage);
   const [localQuery, setLocalQuery] = useState("");
   const [query, setQuery] = useState("");
 
   const start = page * rowsPerPage;
-  const { summary, channels, channelCount } = useUnlistedGroups({
+  const { summary, channels, channelCount, removeChannel } = useUnlistedGroups({
     api,
     reFetch,
     start,
@@ -146,6 +218,35 @@ export default function UnlistedGroups({
     setRowsPerPage(size);
     setPage(0);
     onPaginationChange(0, size);
+  };
+
+  const chooseWatch = (channel, mode) =>
+    setPendingWatch({
+      playlistUrl: channel.playlistUrl,
+      title: channel.title,
+      mode,
+    });
+
+  /** Posts the mode once; the channel is then a real playlist, not listed here. */
+  const confirmWatch = async () => {
+    if (!pendingWatch || submitting) return;
+    const { playlistUrl, title, mode } = pendingWatch;
+    setSubmitting(true);
+    try {
+      await api.post("/channels/monitor", {
+        playlistUrl,
+        monitoringType: mode,
+      });
+      removeChannel(playlistUrl);
+      setSnack(`Watching ${title}. It is being indexed now.`, "success");
+    } catch (error) {
+      if (!error.sessionExpired) {
+        setSnack(`Couldn't watch ${title}: ${error.message}`, "error");
+      }
+    } finally {
+      setSubmitting(false);
+      setPendingWatch(null);
+    }
   };
 
   const groupIsOpen = (group) =>
@@ -214,7 +315,9 @@ export default function UnlistedGroups({
                 count={channel.videoCount}
                 open={playListUrl === channel.playlistUrl}
                 onLoad={() => onOpenChannel(channel.playlistUrl, channel.title)}
-              />
+              >
+                <ChannelWatch channel={channel} onChoose={chooseWatch} />
+              </GroupRow>
             ))}
           </TableBody>
         </Table>
@@ -230,6 +333,34 @@ export default function UnlistedGroups({
         onRowsPerPageChange={handleChangeRowsPerPage}
         ActionsComponent={TablePaginationActions}
       />
+      <Dialog
+        open={pendingWatch !== null}
+        onClose={() => !submitting && setPendingWatch(null)}
+        aria-labelledby="watch-channel-title"
+      >
+        <DialogTitle id="watch-channel-title">
+          {pendingWatch ? `Watch ${pendingWatch.title}?` : ""}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {pendingWatch
+              ? `The whole channel will be indexed, not only the videos you have collected from it, and then watched with ${pendingWatch.mode}. It moves to your playlists.`
+              : ""}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPendingWatch(null)} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => void confirmWatch()}
+            disabled={submitting}
+          >
+            Watch
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

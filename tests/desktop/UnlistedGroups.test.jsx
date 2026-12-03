@@ -1,10 +1,20 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import PlayList from "../../src/components/PlayList.jsx";
 import UnlistedGroups from "../../src/components/UnlistedGroups.jsx";
 import { UNLISTED } from "../../src/router/routes.js";
-import { makeContexts, mockResponse, renderWithContexts } from "../contextHarness.jsx";
+import {
+  makeContexts,
+  mockResponse,
+  renderWithContexts,
+} from "../contextHarness.jsx";
 
 const SUMMARY = {
   inbox: 22,
@@ -33,7 +43,11 @@ const channel = (n, extra = {}) => ({
 });
 
 /** Answers by path, so the order the two requests go out in doesn't matter. */
-function routeFetch({ summary = SUMMARY, channels = [channel(1), channel(2)], count } = {}) {
+function routeFetch({
+  summary = SUMMARY,
+  channels = [channel(1), channel(2)],
+  count,
+} = {}) {
   globalThis.fetch = vi.fn(async (url, init) => {
     const path = String(url);
     if (path.endsWith("/library/summary")) {
@@ -44,7 +58,9 @@ function routeFetch({ summary = SUMMARY, channels = [channel(1), channel(2)], co
     if (path.endsWith("/getplay")) {
       const body = JSON.parse(init.body);
       const rows = channels.filter((c) =>
-        body.query ? c.title.toLowerCase().includes(body.query.toLowerCase()) : true,
+        body.query
+          ? c.title.toLowerCase().includes(body.query.toLowerCase())
+          : true,
       );
       return mockResponse({ count: count ?? rows.length, rows });
     }
@@ -137,7 +153,9 @@ describe("UnlistedGroups", () => {
     const onOpenGroup = vi.fn();
     renderGroups({ onOpenGroup });
     await screen.findByText("Channel 1");
-    fireEvent.click(screen.getByRole("button", { name: "List Archive · saved" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "List Archive · saved" }),
+    );
     expect(onOpenGroup).toHaveBeenCalledWith({
       view: "archive",
       saved: true,
@@ -180,7 +198,10 @@ describe("UnlistedGroups", () => {
     await screen.findByText("Channel 1");
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
     await waitFor(() =>
-      expect(bodiesFor("/getplay").at(-1)).toMatchObject({ start: 10, stop: 20 }),
+      expect(bodiesFor("/getplay").at(-1)).toMatchObject({
+        start: 10,
+        stop: 20,
+      }),
     );
     expect(onPaginationChange).toHaveBeenCalledWith(1, 10);
   });
@@ -190,13 +211,24 @@ describe("UnlistedGroups", () => {
     renderGroups();
     await screen.findByText("Channel 1");
     expect(screen.getByText("All unlisted")).toBeInTheDocument();
-    const counts = screen.getAllByTestId("group-count").map((c) => c.textContent);
+    const counts = screen
+      .getAllByTestId("group-count")
+      .map((c) => c.textContent);
     expect(counts.slice(0, 6)).toEqual(["", "", "", "", "", ""]);
   });
 
   test("with the filing job never run, the groups still list", async () => {
     routeFetch({
-      summary: { ...SUMMARY, inbox: 0, bot: 0, clips: 0, archive: 0, archiveSaved: 0, archiveLinks: 0, notSwept: 581 },
+      summary: {
+        ...SUMMARY,
+        inbox: 0,
+        bot: 0,
+        clips: 0,
+        archive: 0,
+        archiveSaved: 0,
+        archiveLinks: 0,
+        notSwept: 581,
+      },
       channels: [],
     });
     renderGroups();
@@ -205,6 +237,101 @@ describe("UnlistedGroups", () => {
       expect(screen.getAllByTestId("group-count")[0].textContent).toBe("581"),
     );
     expect(screen.getAllByRole("row")).toHaveLength(7);
+  });
+
+  const rowOf = (text) => screen.getByText(text).closest("tr");
+
+  test("a job-made channel's row has the Watch select, set to N/A", async () => {
+    renderGroups();
+    await screen.findByText("Channel 1");
+    const select = within(rowOf("Channel 1")).getByRole("combobox");
+    expect(select).toHaveTextContent("N/A");
+    // The groups are not channels: no select on them.
+    expect(within(rowOf("Inbox")).queryByRole("combobox")).toBeNull();
+  });
+
+  const chooseMode = async (title, mode) => {
+    fireEvent.mouseDown(within(rowOf(title)).getByRole("combobox"));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: mode }));
+  };
+
+  test("choosing a mode asks first, naming the channel", async () => {
+    renderGroups();
+    await screen.findByText("Channel 1");
+    await chooseMode("Channel 1", "Start");
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Watch Channel 1?");
+    expect(dialog).toHaveTextContent("The whole channel will be indexed");
+    expect(bodiesFor("/channels/monitor")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bodiesFor("/channels/monitor")).toHaveLength(0);
+    expect(screen.getByText("Channel 1")).toBeInTheDocument();
+  });
+
+  test("confirming posts /channels/monitor once with that mode, and the channel leaves this list", async () => {
+    renderGroups();
+    await screen.findByText("Channel 1");
+    await chooseMode("Channel 1", "Full");
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Watch" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByText("Channel 1")).toBeNull());
+    expect(bodiesFor("/channels/monitor")).toEqual([
+      { playlistUrl: "auto:yt:chan-1", monitoringType: "Full" },
+    ]);
+    expect(screen.getByText("Channel 2")).toBeInTheDocument();
+    expect(contexts.notification.setSnack).toHaveBeenCalledWith(
+      expect.stringContaining("Watching Channel 1"),
+      "success",
+    );
+  });
+
+  test("a failed watch keeps the channel and says why", async () => {
+    renderGroups();
+    await screen.findByText("Channel 1");
+    const base = globalThis.fetch.getMockImplementation();
+    globalThis.fetch.mockImplementation(async (url, init) =>
+      String(url).endsWith("/channels/monitor")
+        ? mockResponse(
+            { error: "No usable channel URL" },
+            { ok: false, status: 400 },
+          )
+        : base(url, init),
+    );
+    await chooseMode("Channel 1", "Start");
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Watch",
+      }),
+    );
+    await waitFor(() =>
+      expect(contexts.notification.setSnack).toHaveBeenCalledWith(
+        expect.stringContaining("Couldn't watch Channel 1"),
+        "error",
+      ),
+    );
+    expect(screen.getByText("Channel 1")).toBeInTheDocument();
+  });
+
+  test("a channel with no stored URL has the select disabled, with a reason", async () => {
+    routeFetch({ channels: [channel(1, { channelUrl: null }), channel(2)] });
+    renderGroups();
+    await screen.findByText("Channel 1");
+    const row = rowOf("Channel 1");
+    expect(within(row).getByRole("combobox")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(within(row).getByTestId("watch-disabled-reason")).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("No channel URL is stored"),
+    );
+    expect(
+      within(rowOf("Channel 2")).getByRole("combobox"),
+    ).not.toHaveAttribute("aria-disabled");
   });
 
   test("a new reFetch token fetches both again", async () => {
