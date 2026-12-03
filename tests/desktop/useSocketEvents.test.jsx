@@ -148,6 +148,7 @@ describe("useSocketEvents (Desktop)", () => {
     const setPlayListUrl = vi.fn();
     const setSubListIndex = vi.fn();
     const setReFetchSubList = vi.fn();
+    const setReFetchPlaylist = vi.fn();
 
     render(
       <Harness
@@ -156,6 +157,7 @@ describe("useSocketEvents (Desktop)", () => {
         setPlayListUrl={setPlayListUrl}
         setSubListIndex={setSubListIndex}
         setReFetchSubList={setReFetchSubList}
+        setReFetchPlaylist={setReFetchPlaylist}
       />,
     );
 
@@ -171,6 +173,8 @@ describe("useSocketEvents (Desktop)", () => {
     // the page its old oldest-first position (25, page 3 at 10 a page) names.
     expect(setPlayListUrl).toHaveBeenCalledWith("None", { videoPage: 0 });
     expect(setSubListIndex).toHaveBeenCalledWith(0);
+    // The Unlisted groups' counts refresh on the playlist token.
+    expect(setReFetchPlaylist).toHaveBeenCalled();
   });
 
   test("handles job-paused by removing active download and syncing queue", () => {

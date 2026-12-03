@@ -171,6 +171,15 @@ export default function UnlistedGroups({
   const [submitting, setSubmitting] = useState(false);
   const [page, setPage] = useState(initialPage);
   const [rowsPerPage, setRowsPerPage] = useState(initialRowsPerPage);
+  // The page is the route's, read again whenever the route changes it: Back
+  // and Forward restore a page without remounting this list. Paging here
+  // reports to the route, so the route then agrees and nothing changes.
+  const [routePage, setRoutePage] = useState([initialPage, initialRowsPerPage]);
+  if (routePage[0] !== initialPage || routePage[1] !== initialRowsPerPage) {
+    setRoutePage([initialPage, initialRowsPerPage]);
+    setPage(initialPage);
+    setRowsPerPage(initialRowsPerPage);
+  }
   const [localQuery, setLocalQuery] = useState("");
   const [query, setQuery] = useState("");
 
