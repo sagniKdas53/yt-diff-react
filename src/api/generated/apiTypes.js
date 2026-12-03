@@ -78,6 +78,7 @@
   "order"?: string,
   "query"?: string,
   "kind"?: ("playlist" | "channel"),
+  "origin"?: ("user" | "auto"),
 }} GetplayRequest
  */
 
@@ -189,6 +190,8 @@
   "bot": number,
   "clips": number,
   "archive": number,
+  "archiveSaved": number,
+  "archiveLinks": number,
   "all": number,
   "notSwept": number,
 }} LibrarySummaryResponse
