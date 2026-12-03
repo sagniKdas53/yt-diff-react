@@ -140,6 +140,8 @@ export default function VideoPlayer({
   thumbUrls = {},
   loadedPlayList,
   rowsPerPage = 8,
+  // Clips are seconds long, so they play straight through: no Up next.
+  straightThrough = false,
 }) {
   const api = useApiClient();
   const theme = useTheme();
@@ -581,11 +583,15 @@ export default function VideoPlayer({
 
   const handleVideoEnded = () => {
     setIsPlaying(false);
-    // A countdown rather than an immediate jump, so autoplay never moves on
-    // past something you did not get to see or stop.
-    if (autoPlayEnabled && hasNext) {
-      setUpNextFile(fileName);
+    if (!autoPlayEnabled || !hasNext) return;
+    // Clips are over before a countdown would be: the next one starts now.
+    if (straightThrough) {
+      handleNext();
+      return;
     }
+    // Anywhere else, a countdown rather than an immediate jump, so autoplay
+    // never moves on past something you did not get to see or stop.
+    setUpNextFile(fileName);
   };
 
   /**
@@ -1099,4 +1105,5 @@ VideoPlayer.propTypes = {
   thumbUrls: PropTypes.object,
   loadedPlayList: PropTypes.string,
   rowsPerPage: PropTypes.number,
+  straightThrough: PropTypes.bool,
 };

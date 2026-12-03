@@ -26,7 +26,7 @@ import { useLatest } from "../hooks/useLatest.js";
 import { useIsMobile } from "../hooks/useIsMobile.js";
 import { useSocketEvents } from "../hooks/useSocketEvents.js";
 import { useNavigate, useRoute } from "../router/RouterProvider.jsx";
-import { NO_PLAYLIST, UNLISTED } from "../router/routes.js";
+import { NO_FILTER, NO_PLAYLIST, UNLISTED } from "../router/routes.js";
 import { AuthContext } from "../contexts/AuthContext";
 import { SocketContext } from "../contexts/SocketContext";
 import { NotificationContext } from "../contexts/NotificationContext";
@@ -172,9 +172,10 @@ Alert.propTypes = {
   // still widens with `bigint`; React 18's `ReactNode` does not include it.
   // The validator is the right one at runtime — only the two upstream type
   // packages disagree — so the cast is confined to this seam.
-  children: /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
-    PropTypes.node
-  ),
+  children:
+    /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
+      PropTypes.node
+    ),
 };
 
 // Common loader used in Suspense fallbacks
@@ -259,8 +260,19 @@ export default function App() {
     videoPage: routeVideoPage,
     videoPageSize: routeVideoPageSize,
     startAt: routeStartAt,
+    unlistedMode,
+    view: routeView,
+    saved: routeSaved,
+    filter: routeFilter,
   } = useRoute();
   const navigate = useNavigate();
+
+  /**
+   * Where the playlists list was when UNLISTED took the left panel over, so
+   * pressing it again puts you back on the playlist you had open. Not in the
+   * URL: a reload in Unlisted mode has nothing to return to but the start.
+   */
+  const playlistsRouteRef = useRef(null);
 
   /**
    * A person clicked something: leave an entry for Back to return to.
@@ -452,7 +464,6 @@ export default function App() {
   const disableProgressRef = useLatest(disableProgress);
   const toggleProgressCallBackRef = useLatest(toggleProgressCallBack);
   const isMobileRef = useLatest(isMobile);
-  const rowsPerPageSubListRef = useLatest(rowsPerPageSubList);
 
   // The socket handlers used to switch the mobile panel themselves. They no
   // longer have to: they set the playlist, the playlist is the route, and the
@@ -489,7 +500,6 @@ export default function App() {
     disableProgressRef,
     isMobileRef,
     onMobileSlideNeeded: slideInMobileVideosPanel,
-    rowsPerPageSubListRef,
   });
 
   useDependencyLogger(
@@ -649,17 +659,107 @@ export default function App() {
     }
   }, []);
 
+  /**
+   * UNLISTED swaps the left panel between the playlists and the Unlisted
+   * groups. Going in opens All unlisted beside the groups (on a phone, the
+   * groups are the first screen, as the playlists are); coming out returns to
+   * the playlist that was open before.
+   */
+  const toggleUnlisted = useCallback(() => {
+    if (unlistedMode) {
+      const back = playlistsRouteRef.current;
+      playlistsRouteRef.current = null;
+      if (isMobile) setActivePlaylistTitle("");
+      navigate({
+        playlistUrl: NO_PLAYLIST,
+        videoUrl: null,
+        playlistPage: 0,
+        videoPage: 0,
+        ...back,
+        startAt: 0,
+        unlistedMode: false,
+        view: null,
+        saved: null,
+        filter: NO_FILTER,
+      });
+      return;
+    }
+    playlistsRouteRef.current = {
+      playlistUrl: playListUrl,
+      playlistPage: routePlaylistPage,
+      playlistPageSize: routePlaylistPageSize,
+      videoPage: routeVideoPage,
+      videoPageSize: routeVideoPageSize,
+    };
+    setSubListIndex(0);
+    if (isMobile) setActivePlaylistTitle("");
+    navigate({
+      playlistUrl: isMobile ? NO_PLAYLIST : UNLISTED,
+      videoUrl: null,
+      startAt: 0,
+      playlistPage: 0,
+      videoPage: 0,
+      unlistedMode: true,
+      view: null,
+      saved: null,
+      filter: NO_FILTER,
+    });
+  }, [
+    unlistedMode,
+    isMobile,
+    navigate,
+    playListUrl,
+    routePlaylistPage,
+    routePlaylistPageSize,
+    routeVideoPage,
+    routeVideoPageSize,
+  ]);
+
   // Nav's setter. The mobile branch it used to carry is gone — sliding follows
   // the route now — leaving only the title, which the route cannot supply.
+  // UNLISTED is the mode switch above, not a playlist.
   const handleNavSetPlayListUrl = useCallback(
     (url) => {
-      if (isMobile) {
-        handleMobileLoadPlaylist(url, url === UNLISTED ? "Unlisted" : "");
+      if (url === UNLISTED) {
+        toggleUnlisted();
+      } else if (isMobile) {
+        handleMobileLoadPlaylist(url, "");
       } else {
         setPlayListUrl(url);
       }
     },
-    [isMobile, handleMobileLoadPlaylist, setPlayListUrl],
+    [isMobile, handleMobileLoadPlaylist, setPlayListUrl, toggleUnlisted],
+  );
+
+  /**
+   * Opens one of the Unlisted groups: All unlisted (`view` null), one of the
+   * filing job's views, or Archive's saved or links-only half. Its filters
+   * start clear, since a filter chosen for one group means little in another.
+   */
+  const openUnlistedGroup = useCallback(
+    ({ view = null, saved = null, title = "" }) => {
+      setSubListIndex(0);
+      if (isMobile) setActivePlaylistTitle(title);
+      navigate({
+        playlistUrl: UNLISTED,
+        videoUrl: null,
+        startAt: 0,
+        videoPage: 0,
+        view,
+        saved,
+        filter: NO_FILTER,
+      });
+    },
+    [isMobile, navigate],
+  );
+
+  /** Narrows the open Unlisted group. Back steps over filter changes. */
+  const setUnlistedFilter = useCallback(
+    (filter) => {
+      setSubListIndex(0);
+      navigate({ filter, videoPage: 0, videoUrl: null }, { replace: true });
+    },
+    [navigate],
   );
 
   const playListProps = {
@@ -677,6 +777,10 @@ export default function App() {
     initialPage: routePlaylistPage,
     initialRowsPerPage: routePlaylistPageSize,
     onPaginationChange: setPlaylistPagination,
+    unlistedMode,
+    unlistedView: routeView,
+    unlistedSaved: routeSaved,
+    onOpenUnlistedGroup: openUnlistedGroup,
   };
 
   const subListProps = {
@@ -696,6 +800,10 @@ export default function App() {
     setPlayerStartAt: setRouteStartAt,
     initialPage: routeVideoPage,
     onPaginationChange: setVideoPagination,
+    unlistedView: routeView,
+    unlistedSaved: routeSaved,
+    unlistedFilter: routeFilter,
+    setUnlistedFilter,
   };
 
   // renders mobile main with slide navigation
@@ -778,6 +886,7 @@ export default function App() {
               themeSwitcher={themeSwitcher}
               theme={theme}
               setPlayListUrl={handleNavSetPlayListUrl}
+              unlistedMode={unlistedMode}
             />
             <Box sx={{ width: "100%", height: progressBarHeight + "px" }}>
               <LinearProgress

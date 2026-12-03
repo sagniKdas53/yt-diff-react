@@ -38,9 +38,17 @@ vi.mock("../../src/components/PlayList.jsx", () => ({
     initialRowsPerPage,
     playListIndex,
     onPaginationChange,
+    unlistedMode,
+    onOpenUnlistedGroup,
   }) => (
     <div data-testid="mock-playlist">
       {`current:${playListUrl}`}
+      <span data-testid="pl-mode">
+        {unlistedMode ? "mode:unlisted" : "mode:playlists"}
+      </span>
+      <button onClick={() => onOpenUnlistedGroup({ view: "clips" })}>
+        open Clips
+      </button>
       <span data-testid="pl-seed">
         {`page:${initialPage} size:${initialRowsPerPage} index:${playListIndex}`}
       </span>
@@ -155,6 +163,33 @@ describe("App — routing (Desktop)", () => {
     expect(screen.getByTestId("mock-sublist").textContent).toContain(
       "loaded:https://yt/list?list=PLdeep",
     );
+  });
+
+  test("the app opens in playlists mode", async () => {
+    await renderApp();
+    expect(screen.getByTestId("pl-mode").textContent).toBe("mode:playlists");
+  });
+
+  test("the UNLISTED button toggles the mode, and back returns to the playlist", async () => {
+    await renderApp();
+    await click("open PL1");
+    await click("Unlisted");
+    expect(screen.getByTestId("pl-mode").textContent).toBe("mode:unlisted");
+    expect(current()).toContain("current:None");
+    expect(globalThis.location.hash).toBe("#/unlisted");
+
+    await click("Unlisted");
+    expect(screen.getByTestId("pl-mode").textContent).toBe("mode:playlists");
+    expect(current()).toContain("current:https://yt/list?list=PL1");
+  });
+
+  test("#/unlisted opens Unlisted mode, and a group round-trips through the URL", async () => {
+    globalThis.history.replaceState(null, "", "#/unlisted");
+    await renderApp();
+    expect(screen.getByTestId("pl-mode").textContent).toBe("mode:unlisted");
+    await click("open Clips");
+    expect(globalThis.location.hash).toBe("#/unlisted?view=clips");
+    expect(screen.getByTestId("pl-mode").textContent).toBe("mode:unlisted");
   });
 
   test("Back returns to the previous playlist", async () => {

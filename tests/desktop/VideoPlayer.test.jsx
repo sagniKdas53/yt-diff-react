@@ -377,7 +377,7 @@ describe("VideoPlayer Component (Desktop)", () => {
   });
 
   describe("lock-screen controls, track shortcuts and Up next", () => {
-    const renderTracks = async (index, openPlayer = vi.fn()) => {
+    const renderTracks = async (index, openPlayer = vi.fn(), extra = {}) => {
       const utils = renderWithContexts(
         <VideoPlayer
           {...defaultProps}
@@ -386,6 +386,7 @@ describe("VideoPlayer Component (Desktop)", () => {
           itemCount={2}
           currentPlayerIndex={index}
           openPlayer={openPlayer}
+          {...extra}
         />,
         { contexts },
       );
@@ -484,6 +485,31 @@ describe("VideoPlayer Component (Desktop)", () => {
       });
       expect(openPlayer).toHaveBeenCalledTimes(1);
       expect(openPlayer).toHaveBeenCalledWith("/downloads", "next.mp4", "Second", 1, null);
+    });
+
+    test("in Clips, the next video starts at once when one ends", async () => {
+      localStorage.setItem("ytdiff_player_autoplay", "true");
+      const { openPlayer } = await renderTracks(0, vi.fn(), { straightThrough: true });
+      fireEvent.ended(document.querySelector("video"));
+      expect(screen.queryByText("Up next")).not.toBeInTheDocument();
+      expect(openPlayer).toHaveBeenCalledTimes(1);
+      expect(openPlayer).toHaveBeenCalledWith("/downloads", "next.mp4", "Second", 1, null);
+    });
+
+    test("every other list still counts down", async () => {
+      localStorage.setItem("ytdiff_player_autoplay", "true");
+      const { openPlayer } = await renderTracks(0, vi.fn(), { straightThrough: false });
+      fireEvent.ended(document.querySelector("video"));
+      expect(screen.getByText("Up next")).toBeInTheDocument();
+      expect(openPlayer).not.toHaveBeenCalled();
+    });
+
+    test("autoplay off still stops, in Clips too", async () => {
+      localStorage.setItem("ytdiff_player_autoplay", "false");
+      const { openPlayer } = await renderTracks(0, vi.fn(), { straightThrough: true });
+      fireEvent.ended(document.querySelector("video"));
+      expect(screen.queryByText("Up next")).not.toBeInTheDocument();
+      expect(openPlayer).not.toHaveBeenCalled();
     });
 
     test("cancelling Up next stays on this video", async () => {

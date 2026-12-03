@@ -12,14 +12,11 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Fab from "@mui/material/Fab";
-import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
-import InputLabel from "@mui/material/InputLabel";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import Select from "@mui/material/Select";
 import { useTheme } from "@mui/material/styles";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -47,10 +44,8 @@ import { useApiClient } from "../hooks/useApiClient.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE } from "../router/routes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import PlayListItemRow from "./PlayListItemRow.jsx";
-
-// Only warn about the listing backlog once it is deeper than a single ordinary
-// submission, so the common case stays quiet.
-const QUEUE_DEPTH_NOTICE_THRESHOLD = 5;
+import UnlistedGroups from "./UnlistedGroups.jsx";
+import AddUrlsDialog from "./AddUrlsDialog.jsx";
 
 /**
  * The delete-menu entries, in the layout the comment below describes.
@@ -76,7 +71,8 @@ const options = [
  */
 const NO_REPORT = () => {};
 
-function PlayList({
+/** The playlists table: the left panel outside Unlisted mode. */
+function PlaylistsTable({
   setPlayListUrl,
   playListUrl,
   reFetch,
@@ -122,8 +118,6 @@ function PlayList({
   const [totalItems, setTotalItems] = useState(0);
   // dialog stuff
   const [open, setOpen] = useState(false);
-  const [urlList, setUrlList] = useState("");
-  const [watch, setWatch] = useState("N/A");
   // Long-button
   const [anchorEl, setAnchorEl] = useState(null);
   const [openMenuIndex, setOpenMenuIndex] = useState(null);
@@ -144,7 +138,6 @@ function PlayList({
       sort,
       query,
       reFetch,
-      urlList,
       items,
       totalItems,
       page,
@@ -157,10 +150,6 @@ function PlayList({
     setOpenMenuIndex(null);
   };
   const ITEM_HEIGHT = 48;
-  const updateUrls = (event) => {
-    setUrlList(event.target.value);
-  };
-
   const handleClickOpen = () => {
     setOpen(true);
   };
@@ -181,75 +170,8 @@ function PlayList({
     setOpen(false);
   };
 
-  const clearUrlList = () => {
-    setUrlList("");
-    setOpen(false);
-    setWatch("N/A");
-  };
-
   // Responsive card media height using MUI breakpoints
   const theme = useTheme();
-
-  const submitUrlList = async () => {
-    setOpen(false);
-    const valid = Array.from(
-      new Set(urlList.trim().split("\n").filter(validate)),
-    );
-    try {
-      // This response is sent for only the first item ie: 0th item
-      await postUrlList(valid);
-      //console.log("Response: ", response);
-    } catch (_error) {
-      setSnack("Invalid URL format", "error");
-    }
-    setUrlList("");
-    setWatch("N/A");
-  };
-
-  const validate = (element) => {
-    try {
-      const url = new URL(element);
-      if (url.protocol !== "https:" && url.protocol !== "http:") {
-        setSnack("Invalid URL", "error");
-        return false;
-      }
-    } catch (_error) {
-      setSnack("Invalid URL format", "error");
-      return false;
-    }
-    return true;
-  };
-
-  const postUrlList = async (urlList) => {
-    try {
-      const json_data = await api.post("/list", {
-        urlList: urlList,
-        // This is to make sure that we can get the requested amount + 1 so that we can paginate properly
-        chunkSize: rowsPerPageSubList + 1,
-        monitoringType: watch,
-        sleep: true,
-      });
-
-      // queueDepthBefore counts what was already pending when this submission
-      // landed — the user's own items are not included. Worth mentioning only
-      // when there is a real backlog (a batch re-index, typically); submitting
-      // a handful into an empty queue needs no explanation.
-      const queuedAhead = json_data.queueDepthBefore ?? 0;
-      if (queuedAhead > QUEUE_DEPTH_NOTICE_THRESHOLD) {
-        setSnack(`Added to listing queue — ${queuedAhead} ahead`, "info");
-      }
-      return json_data;
-    } catch (error) {
-      if (error.status === 429) {
-        setSnack(
-          "Too many requests. Please wait before queuing more.",
-          "error",
-        );
-      }
-      // A dead session has already been reported once, by apiFetch.
-      return {};
-    }
-  };
 
   /**
    * Delete a playlist.
@@ -613,130 +535,12 @@ function PlayList({
         onRowsPerPageChange={handleChangeRowsPerPage}
         ActionsComponent={TablePaginationActions}
       />
-      {/* Dialog for adding urls */}
-      <Dialog
+      <AddUrlsDialog
         open={open}
         onClose={handleClose}
-        fullWidth
-        sx={{
-          zIndex: 100,
-          // this passes the width to the parent container and paper
-          "& .MuiDialog-container": {
-            "& .MuiPaper-root": {
-              width: "100%",
-              minWidth: "300px",
-            },
-          },
-        }}
-      >
-        <DialogTitle sx={{ paddingBlockEnd: 0 }}>Add</DialogTitle>
-        <DialogContent sx={{ m: 0, paddingBlockEnd: 0 }}>
-          <TextField
-            id="standard-multiline-static"
-            label="Url List"
-            fullWidth
-            multiline
-            rows={
-              urlList.split("\n").length < 12
-                ? urlList.split("\n").length < 6
-                  ? 6
-                  : urlList.split("\n").length
-                : 12
-            }
-            value={urlList}
-            variant="standard"
-            onChange={updateUrls}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Box sx={{ m: 0, p: 0, flexDirection: { xs: "column", sm: "row" } }}>
-            <FormControl
-              variant="standard"
-              sx={{
-                m: 0,
-                minWidth: 80,
-                minHeight: 45,
-                paddingInlineStart: "24px",
-                paddingInlineEnd: { xs: "12px" },
-              }}
-              size="small"
-            >
-              <InputLabel
-                id="dialog-watch-label"
-                sx={{
-                  paddingInlineStart: "24px",
-                  paddingInlineEnd: { xs: "12px" },
-                }}
-              >
-                Watch mode:
-              </InputLabel>
-              <Select
-                labelId="dialog-watch-label"
-                id="dialog-watch-select"
-                value={watch}
-                label="Watch"
-                onChange={(event) => setWatch(event.target.value)}
-              >
-                <MenuItem value={"N/A"}>N/A</MenuItem>
-                <MenuItem value={"Start"}>Start</MenuItem>
-                <MenuItem value={"End"}>End</MenuItem>
-                <MenuItem value={"Refresh"}>Refresh</MenuItem>
-              </Select>
-            </FormControl>
-            <FormControl
-              variant="standard"
-              sx={{
-                m: 0,
-                minWidth: 80,
-                minHeight: 45,
-                paddingInlineStart: "24px",
-                paddingInlineEnd: { xs: "12px" },
-              }}
-              size="small"
-            >
-              <InputLabel
-                id="dialog-watch-label-rows-per-page"
-                sx={{
-                  paddingInlineStart: "24px",
-                  paddingInlineEnd: { xs: "12px" },
-                }}
-              >
-                Rows per page:
-              </InputLabel>
-              <Select
-                labelId="dialog-watch-label-rows-per-page"
-                id="dialog-watch-select-rows-per-page"
-                value={rowsPerPageSubList}
-                label="Rows per page"
-                onChange={(event) => setRowsPerPageSubList(event.target.value)}
-              >
-                <MenuItem value={1}>1</MenuItem>
-                <MenuItem value={8}>8</MenuItem>
-                <MenuItem value={16}>16</MenuItem>
-                <MenuItem value={32}>32</MenuItem>
-                <MenuItem value={64}>64</MenuItem>
-              </Select>
-            </FormControl>
-          </Box>
-          <Box sx={{ flexGrow: 1 }} />
-          <Button
-            variant="contained"
-            onClick={clearUrlList}
-            sx={{ float: "right" }}
-          >
-            <Typography variant="button">Clear</Typography>
-          </Button>
-          <Box sx={{ m: 0, paddingInlineEnd: { xs: "12px", sm: "24px" } }}>
-            <Button
-              variant="contained"
-              onClick={submitUrlList}
-              sx={{ float: "right" }}
-            >
-              <Typography variant="button">Submit</Typography>
-            </Button>
-          </Box>
-        </DialogActions>
-      </Dialog>
+        rowsPerPageSubList={rowsPerPageSubList}
+        setRowsPerPageSubList={setRowsPerPageSubList}
+      />
       {/* Single Menu component outside the loop - this fixes the lag and wrong deletion */}
 
       <Menu
@@ -841,7 +645,7 @@ function PlayList({
   );
 }
 
-PlayList.propTypes = {
+PlaylistsTable.propTypes = {
   setPlayListUrl: PropTypes.func.isRequired,
   playListUrl: PropTypes.string,
   reFetch: PropTypes.string.isRequired,
@@ -861,4 +665,113 @@ PlayList.propTypes = {
   mobileAddDialogRef: PropTypes.object,
 };
 
+/**
+ * The left panel: the playlists, or in Unlisted mode the Unlisted groups and
+ * the channels the filing job made. Two components rather than one with a
+ * branch inside, so the playlists table keeps its own state and requests out
+ * of Unlisted mode entirely.
+ */
+function PlayList({
+  unlistedMode = false,
+  unlistedView = null,
+  unlistedSaved = null,
+  onOpenUnlistedGroup,
+  ...props
+}) {
+  if (unlistedMode && onOpenUnlistedGroup) {
+    return (
+      <UnlistedPanel
+        {...props}
+        unlistedView={unlistedView}
+        unlistedSaved={unlistedSaved}
+        onOpenUnlistedGroup={onOpenUnlistedGroup}
+      />
+    );
+  }
+  return <PlaylistsTable {...props} />;
+}
+
+/**
+ * Unlisted mode's left panel: the groups list, with the same Add button and
+ * dialog the playlists table has, and the same hook for the mobile Add button.
+ */
+function UnlistedPanel(/** @type {Record<string, any>} */ allProps) {
+  const {
+    unlistedView,
+    unlistedSaved,
+    onOpenUnlistedGroup,
+    mobileAddDialogRef,
+    rowsPerPageSubList,
+    setRowsPerPageSubList,
+    ...props
+  } = allProps;
+  const [addOpen, setAddOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileAddDialogRef) return undefined;
+    mobileAddDialogRef.current = () => setAddOpen(true);
+    return () => {
+      mobileAddDialogRef.current = null;
+    };
+  }, [mobileAddDialogRef]);
+
+  const openChannel = (url, title) => {
+    if (props.isMobile && props.onMobileLoad) {
+      props.onMobileLoad(url, title);
+    } else {
+      props.setPlayListUrl(url);
+      props.setSubListIndex(0);
+    }
+  };
+  return (
+    <Box sx={{ position: "relative", width: "100%" }}>
+      <UnlistedGroups
+        playListUrl={props.playListUrl}
+        view={unlistedView}
+        saved={unlistedSaved}
+        reFetch={props.reFetch}
+        tableContainerHeight={props.tableContainerHeight}
+        onOpenGroup={onOpenUnlistedGroup}
+        onOpenChannel={openChannel}
+        initialPage={props.initialPage}
+        initialRowsPerPage={props.initialRowsPerPage}
+        onPaginationChange={props.onPaginationChange}
+        isMobile={props.isMobile}
+      />
+      <Box
+        sx={{
+          zIndex: 50,
+          position: "absolute",
+          bottom: "76px",
+          right: "24px",
+        }}
+      >
+        <Fab
+          color="primary"
+          aria-label="action"
+          onClick={() => setAddOpen(true)}
+        >
+          <AddIcon />
+        </Fab>
+      </Box>
+      <AddUrlsDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        rowsPerPageSubList={rowsPerPageSubList}
+        setRowsPerPageSubList={setRowsPerPageSubList}
+      />
+    </Box>
+  );
+}
+
+PlayList.propTypes = {
+  ...PlaylistsTable.propTypes,
+  unlistedMode: PropTypes.bool,
+  unlistedView: PropTypes.string,
+  unlistedSaved: PropTypes.bool,
+  onOpenUnlistedGroup: PropTypes.func,
+};
+
 export default memo(PlayList);
+
+UnlistedPanel.propTypes = PlayList.propTypes;

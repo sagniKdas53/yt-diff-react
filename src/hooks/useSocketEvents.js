@@ -109,7 +109,6 @@ export function useSocketEvents({
   disableProgressRef,
   isMobileRef,
   onMobileSlideNeeded,
-  rowsPerPageSubListRef,
 }) {
   const [activeListingCount, setActiveListingCount] = useState(0);
   const activeListingCountRef = useRef(0);
@@ -432,21 +431,21 @@ export function useSocketEvents({
         return;
       }
 
-      setReFetchSubList(
-        "listing-single-item-complete-" + data.url + "-" + nowTag(),
-      );
+      const singleTag =
+        "listing-single-item-complete-" + data.url + "-" + nowTag();
+      setReFetchSubList(singleTag);
+      // The Unlisted groups' counts follow the playlist token, and a single
+      // video changes them.
+      setReFetchPlaylist(singleTag);
 
       const current = playListUrlRef.current;
       const isWatchingVideo = Boolean(videoUrlRef?.current);
       if ((current === "init" || current === "None") && !isWatchingVideo) {
-        const targetVideoPage =
-          typeof data.seekSubListTo === "number" &&
-          typeof rowsPerPageSubListRef?.current === "number" &&
-          rowsPerPageSubListRef.current > 0
-            ? Math.floor(data.seekSubListTo / rowsPerPageSubListRef.current)
-            : 0;
-        setPlayListUrl("None", { videoPage: targetVideoPage });
-        setSubListIndex(data.seekSubListTo);
+        // Unlisted lists newest first, so a video just added is at the top
+        // of page 1. `seekSubListTo` is its position in the old
+        // oldest-first order, which would now point at the wrong page.
+        setPlayListUrl("None", { videoPage: 0 });
+        setSubListIndex(0);
         triggerMobileSlideIfNeeded("Unlisted");
       }
 

@@ -3,6 +3,7 @@ import { ArrowBack as ArrowBackIcon } from "@mui/icons-material";
 import { Clear as ClearIcon } from "@mui/icons-material";
 import { Download as DownloadIcon } from "@mui/icons-material";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import Fab from "@mui/material/Fab";
@@ -17,6 +18,7 @@ import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import debounce from "lodash.debounce";
 import PropTypes from "prop-types";
@@ -34,11 +36,17 @@ import { useLatest } from "../hooks/useLatest.js";
 import { NotificationContext } from "../contexts/NotificationContext";
 import { DownloadContext } from "../contexts/DownloadContext";
 import { useApiClient } from "../hooks/useApiClient.js";
-import { useSubListRows } from "../hooks/useSubListRows.js";
+import {
+  unlistedScopeBody,
+  unlistedScopeKey,
+  useSubListRows,
+} from "../hooks/useSubListRows.js";
 import { useThumbnailUrls } from "../hooks/useThumbnailUrls.js";
 import { assetBase } from "../config.js";
+import { NO_FILTER } from "../router/routes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import SubListItemCard from "./SubListItemCard.jsx";
+import UnlistedFilters from "./UnlistedFilters.jsx";
 import SubListDeleteDialog from "./SubListDeleteDialog.jsx";
 import VideoPlayer from "./VideoPlayer.jsx";
 
@@ -89,6 +97,11 @@ function SubList({
   onBack,
   onOpenAddDialog,
   activePlaylistTitle,
+  // The open Unlisted group and its filters, from the route.
+  unlistedView = null,
+  unlistedSaved = null,
+  unlistedFilter,
+  setUnlistedFilter,
 }) {
   const { setSnack, addNotification } = useContext(NotificationContext);
   const { activeDownloads, queuedItems, queueDownloads } =
@@ -115,7 +128,16 @@ function SubList({
       query,
       loadedPlayList,
       reFetch,
+      view: unlistedView,
+      saved: unlistedSaved,
+      filter: unlistedFilter,
     });
+  // The filters belong to the Unlisted pile, so they show only there, and
+  // only when the parent can keep them in the route.
+  const showUnlistedFilters =
+    loadedPlayList === "None" && typeof setUnlistedFilter === "function";
+  const unlistedFiltered =
+    showUnlistedFilters && Object.keys(unlistedFilter ?? NO_FILTER).length > 0;
   const [selectedItems, updateSelected] = useState({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmPayload, setConfirmPayload] = useState(null);
@@ -134,9 +156,10 @@ function SubList({
 
   // Chapters are read out of the media file at download time and carried on
   // the row, so the row the player is on already has them.
-  const currentPlayerChapters = currentPlayerIndex === -1
-    ? []
-    : items[currentPlayerIndex]?.video_metadatum?.chapters ?? [];
+  const currentPlayerChapters =
+    currentPlayerIndex === -1
+      ? []
+      : (items[currentPlayerIndex]?.video_metadatum?.chapters ?? []);
 
   // Signed thumbnails for the visible rows, kept alive across expiries.
   const { thumbUrls } = useThumbnailUrls({
@@ -172,6 +195,12 @@ function SubList({
   // asked about once, and the answer either moved the list to the page that
   // holds the video or gave up on it.
   const locatedRef = useRef(null);
+  const unlistedScope = unlistedScopeKey(
+    loadedPlayList,
+    unlistedView,
+    unlistedSaved,
+    unlistedFilter,
+  );
 
   // const functions and normal functions
   const handleChangePage = useCallback(
@@ -217,10 +246,22 @@ function SubList({
    */
   const locateLinkVideo = useCallback(
     async (videoUrl) => {
-      const asked = { videoUrl, pageSize: rowsPerPage, sortDownloaded: sort };
+      const asked = {
+        videoUrl,
+        pageSize: rowsPerPage,
+        sortDownloaded: sort,
+        scope: unlistedScope,
+      };
       locatedRef.current = { ...asked, status: "pending" };
       try {
-        const location = await api.post("/locate", asked);
+        // In an Unlisted group the page is the group's page, not All
+        // unlisted's, so the group and filters go with the question.
+        const location = await api.post("/locate", {
+          videoUrl,
+          pageSize: rowsPerPage,
+          sortDownloaded: sort,
+          ...unlistedScopeBody(unlistedScope),
+        });
         const targetPage =
           typeof location?.page === "number" ? location.page : null;
         // A video that belongs to no list has no page to be found on, and one
@@ -275,6 +316,7 @@ function SubList({
       itemsRef,
       rowsPerPage,
       sort,
+      unlistedScope,
       page,
       loadedPlayList,
       dropLinkVideo,
@@ -423,7 +465,8 @@ function SubList({
         asked !== null &&
         asked.videoUrl === playerVideoUrl &&
         asked.pageSize === rowsPerPage &&
-        asked.sortDownloaded === sort;
+        asked.sortDownloaded === sort &&
+        asked.scope === unlistedScope;
       if (!sameLink) {
         void locateLinkVideo(playerVideoUrl);
         return;
@@ -453,6 +496,7 @@ function SubList({
     playlistDirectory,
     rowsPerPage,
     sort,
+    unlistedScope,
     dropLinkVideo,
     locateLinkVideo,
     showPlayer,
@@ -815,6 +859,20 @@ function SubList({
                   }}
                 />
               </TableCell>
+              {showUnlistedFilters && (
+                <TableCell
+                  key="filters-head"
+                  align="center"
+                  style={{ minWidth: 10, paddingInline: "4px" }}
+                >
+                  <UnlistedFilters
+                    view={unlistedView}
+                    saved={unlistedSaved}
+                    filter={unlistedFilter ?? NO_FILTER}
+                    onChange={setUnlistedFilter}
+                  />
+                </TableCell>
+              )}
               <TableCell
                 key="saved-head"
                 align="center"
@@ -884,6 +942,20 @@ function SubList({
               );
             })}
           </Grid>
+          {unlistedFiltered && itemCount === 0 && (
+            <Box sx={{ textAlign: "center", py: 4 }}>
+              <Typography variant="body2" color="text.secondary">
+                Nothing in this group matches these filters.
+              </Typography>
+              <Button
+                size="small"
+                sx={{ mt: 1 }}
+                onClick={() => setUnlistedFilter(NO_FILTER)}
+              >
+                Clear filters
+              </Button>
+            </Box>
+          )}
         </Box>
         {/* FAB stack — bottom right: Add (bottom) + Download/Clear (above) */}
         <Box
@@ -983,6 +1055,9 @@ function SubList({
             thumbUrls={thumbUrls}
             loadedPlayList={loadedPlayList}
             rowsPerPage={rowsPerPage}
+            straightThrough={
+              loadedPlayList === "None" && unlistedView === "clips"
+            }
           />
         )}
       </Dialog>
@@ -1012,6 +1087,10 @@ SubList.propTypes = {
   onBack: PropTypes.func,
   onOpenAddDialog: PropTypes.func,
   activePlaylistTitle: PropTypes.string,
+  unlistedView: PropTypes.string,
+  unlistedSaved: PropTypes.bool,
+  unlistedFilter: PropTypes.object,
+  setUnlistedFilter: PropTypes.func,
 };
 
 function SubListFab({ selectedItems, clear, download, mobileBackMode }) {
