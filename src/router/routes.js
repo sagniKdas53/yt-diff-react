@@ -69,7 +69,12 @@ const VIEW_PARAM = "view";
 const SAVED_PARAM = "saved";
 
 /** The Unlisted groups `/getsub` can narrow to. Absent means All unlisted. */
-export const UNLISTED_VIEWS = Object.freeze(["inbox", "bot", "clips", "archive"]);
+export const UNLISTED_VIEWS = Object.freeze([
+  "inbox",
+  "bot",
+  "clips",
+  "archive",
+]);
 
 /** Length bands `/getsub` filters on. */
 export const LENGTH_BANDS = Object.freeze([
@@ -231,7 +236,11 @@ function readUnlisted(params) {
 }
 
 /** The Unlisted fields of a route that has none. */
-const NOT_UNLISTED = Object.freeze({ view: null, saved: null, filter: NO_FILTER });
+const NOT_UNLISTED = Object.freeze({
+  view: null,
+  saved: null,
+  filter: NO_FILTER,
+});
 
 /**
  * Reads a location fragment into the state it names.
@@ -248,7 +257,10 @@ export function parseRoute(hash) {
   const segments = path.split("/").filter(Boolean);
   const params = new URLSearchParams(search);
   const videoUrl = params.get(VIDEO_PARAM) || null;
-  const pagination = { ...readPagination(search), startAt: readStartAt(params) };
+  const pagination = {
+    ...readPagination(search),
+    startAt: readStartAt(params),
+  };
   const unlistedMode = params.get(MODE_PARAM) === MODE_UNLISTED;
 
   // The playlist list is on screen at every location, so where it is paged to

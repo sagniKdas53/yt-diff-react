@@ -16,12 +16,22 @@ vi.mock("socket.io-client", () => {
 });
 
 vi.mock("../../src/components/Nav.jsx", () => ({
-  default: () => <div data-testid="mock-nav">yt-diff</div>,
+  default: ({ setPlayListUrl }) => (
+    <div data-testid="mock-nav">
+      yt-diff
+      <button onClick={() => setPlayListUrl("None")}>Unlisted</button>
+    </div>
+  ),
 }));
 vi.mock("../../src/components/PlayList.jsx", () => ({
-  default: ({ onMobileLoad }) => (
+  default: ({ onMobileLoad, unlistedMode, onOpenUnlistedGroup }) => (
     <div data-testid="mock-playlist">
-      Playlists
+      {unlistedMode ? "Groups" : "Playlists"}
+      <button
+        onClick={() => onOpenUnlistedGroup({ view: "inbox", title: "Inbox" })}
+      >
+        open Inbox
+      </button>
       <button onClick={() => onMobileLoad("https://yt/list?list=PL1", "One")}>
         open PL1
       </button>
@@ -114,5 +124,22 @@ describe("App — routing (Mobile)", () => {
     expect(videosPanel().className).toContain("slide-out");
     await waitFor(() => expect(videosPanel()).toBeNull(), { timeout: 2000 });
     expect(globalThis.location.hash).toBe("#/");
+  });
+
+  test("UNLISTED shows the groups as the first screen, and a group slides in", async () => {
+    await renderApp();
+    await click("Unlisted");
+    expect(screen.getByTestId("mock-playlist").textContent).toContain("Groups");
+    expect(videosPanel()).toBeNull();
+    expect(globalThis.location.hash).toBe("#/?in=unlisted");
+
+    await click("open Inbox");
+    await waitFor(() => expect(videosPanel()).not.toBeNull());
+    expect(globalThis.location.hash).toBe("#/unlisted?view=inbox");
+
+    // Back from the group returns to the groups, still in Unlisted mode.
+    await click("back arrow");
+    await waitFor(() => expect(videosPanel()).toBeNull(), { timeout: 2000 });
+    expect(screen.getByTestId("mock-playlist").textContent).toContain("Groups");
   });
 });

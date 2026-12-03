@@ -172,9 +172,10 @@ Alert.propTypes = {
   // still widens with `bigint`; React 18's `ReactNode` does not include it.
   // The validator is the right one at runtime — only the two upstream type
   // packages disagree — so the cast is confined to this seam.
-  children: /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
-    PropTypes.node
-  ),
+  children:
+    /** @type {import("prop-types").Validator<import("react").ReactNode>} */ (
+      PropTypes.node
+    ),
 };
 
 // Common loader used in Suspense fallbacks

@@ -47,6 +47,7 @@ import { useApiClient } from "../hooks/useApiClient.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE } from "../router/routes.js";
 import TablePaginationActions from "./Pagination.jsx";
 import PlayListItemRow from "./PlayListItemRow.jsx";
+import UnlistedGroups from "./UnlistedGroups.jsx";
 
 // Only warn about the listing backlog once it is deeper than a single ordinary
 // submission, so the common case stays quiet.
@@ -76,7 +77,8 @@ const options = [
  */
 const NO_REPORT = () => {};
 
-function PlayList({
+/** The playlists table: the left panel outside Unlisted mode. */
+function PlaylistsTable({
   setPlayListUrl,
   playListUrl,
   reFetch,
@@ -841,7 +843,7 @@ function PlayList({
   );
 }
 
-PlayList.propTypes = {
+PlaylistsTable.propTypes = {
   setPlayListUrl: PropTypes.func.isRequired,
   playListUrl: PropTypes.string,
   reFetch: PropTypes.string.isRequired,
@@ -859,6 +861,55 @@ PlayList.propTypes = {
   isMobile: PropTypes.bool,
   onMobileLoad: PropTypes.func,
   mobileAddDialogRef: PropTypes.object,
+};
+
+/**
+ * The left panel: the playlists, or in Unlisted mode the Unlisted groups and
+ * the channels the filing job made. Two components rather than one with a
+ * branch inside, so the playlists table keeps its own state and requests out
+ * of Unlisted mode entirely.
+ */
+function PlayList({
+  unlistedMode = false,
+  unlistedView = null,
+  unlistedSaved = null,
+  onOpenUnlistedGroup,
+  ...props
+}) {
+  if (unlistedMode && onOpenUnlistedGroup) {
+    const openChannel = (url, title) => {
+      if (props.isMobile && props.onMobileLoad) {
+        props.onMobileLoad(url, title);
+      } else {
+        props.setPlayListUrl(url);
+        props.setSubListIndex(0);
+      }
+    };
+    return (
+      <UnlistedGroups
+        playListUrl={props.playListUrl}
+        view={unlistedView}
+        saved={unlistedSaved}
+        reFetch={props.reFetch}
+        tableContainerHeight={props.tableContainerHeight}
+        onOpenGroup={onOpenUnlistedGroup}
+        onOpenChannel={openChannel}
+        initialPage={props.initialPage}
+        initialRowsPerPage={props.initialRowsPerPage}
+        onPaginationChange={props.onPaginationChange}
+        isMobile={props.isMobile}
+      />
+    );
+  }
+  return <PlaylistsTable {...props} />;
+}
+
+PlayList.propTypes = {
+  ...PlaylistsTable.propTypes,
+  unlistedMode: PropTypes.bool,
+  unlistedView: PropTypes.string,
+  unlistedSaved: PropTypes.bool,
+  onOpenUnlistedGroup: PropTypes.func,
 };
 
 export default memo(PlayList);

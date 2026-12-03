@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "../api/client.js";
 
@@ -19,6 +19,10 @@ import { ApiError } from "../api/client.js";
  * @param {string} deps.loadedPlayList - Which playlist is open ("None"/"init"
  *   are the pseudo-playlists).
  * @param {string} deps.reFetch - Change-token that forces a re-fetch.
+ * @param {?string} [deps.view] - The Unlisted group, when Unlisted is open.
+ * @param {?boolean} [deps.saved] - Archive's split: saved only, links only.
+ * @param {import("../router/routes.js").UnlistedFilter} [deps.filter] - The
+ *   filters on the open Unlisted group.
  * @returns {{
  *   items: Array<Object>,
  *   setItems: (updater: (prev: Array<Object>) => Array<Object>) => void,
@@ -35,8 +39,29 @@ export function useSubListRows({
   query,
   loadedPlayList,
   reFetch,
+  view = null,
+  saved = null,
+  filter,
 }) {
   const [items, setItems] = useState([]);
+
+  // The group and filters only mean anything on the Unlisted list, and the
+  // backend rejects them anywhere else. Folded to one string so a filter
+  // object rebuilt with the same values doesn't refetch.
+  const unlistedKey =
+    loadedPlayList === "None"
+      ? JSON.stringify({ view, saved, filter: filter ?? {} })
+      : "";
+  const unlistedBody = useMemo(() => {
+    if (!unlistedKey) return {};
+    const parsed = JSON.parse(unlistedKey);
+    const narrowed = { ...parsed.filter };
+    if (parsed.saved !== null) narrowed.saved = parsed.saved;
+    return {
+      ...(parsed.view ? { view: parsed.view } : {}),
+      ...(Object.keys(narrowed).length > 0 ? { filter: narrowed } : {}),
+    };
+  }, [unlistedKey]);
   const [itemCount, setItemCount] = useState(0);
   const [playlistDirectory, setPlaylistDirectory] = useState("init");
   const [playlistTitle, setPlaylistTitle] = useState("");
@@ -66,6 +91,7 @@ export function useSubListRows({
             sortDownloaded: sort,
             query,
             url: loadedPlayList,
+            ...unlistedBody,
           },
           { signal: abortController.signal },
         );
@@ -104,8 +130,7 @@ export function useSubListRows({
     })();
 
     return () => abortController.abort();
-     
-  }, [api, start, stop, sort, query, loadedPlayList, reFetch]);
+  }, [api, start, stop, sort, query, loadedPlayList, reFetch, unlistedBody]);
 
   return { items, setItems, itemCount, playlistDirectory, playlistTitle };
 }

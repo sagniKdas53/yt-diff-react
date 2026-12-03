@@ -89,6 +89,10 @@ function SubList({
   onBack,
   onOpenAddDialog,
   activePlaylistTitle,
+  // The open Unlisted group and its filters, from the route.
+  unlistedView = null,
+  unlistedSaved = null,
+  unlistedFilter,
 }) {
   const { setSnack, addNotification } = useContext(NotificationContext);
   const { activeDownloads, queuedItems, queueDownloads } =
@@ -115,6 +119,9 @@ function SubList({
       query,
       loadedPlayList,
       reFetch,
+      view: unlistedView,
+      saved: unlistedSaved,
+      filter: unlistedFilter,
     });
   const [selectedItems, updateSelected] = useState({});
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -134,9 +141,10 @@ function SubList({
 
   // Chapters are read out of the media file at download time and carried on
   // the row, so the row the player is on already has them.
-  const currentPlayerChapters = currentPlayerIndex === -1
-    ? []
-    : items[currentPlayerIndex]?.video_metadatum?.chapters ?? [];
+  const currentPlayerChapters =
+    currentPlayerIndex === -1
+      ? []
+      : (items[currentPlayerIndex]?.video_metadatum?.chapters ?? []);
 
   // Signed thumbnails for the visible rows, kept alive across expiries.
   const { thumbUrls } = useThumbnailUrls({
@@ -184,6 +192,20 @@ function SubList({
     },
     [rowsPerPage, setPage, setStart, setStop, onPaginationChange],
   );
+
+  // A different Unlisted group or filter is a different list: it starts on
+  // page 1. Not on mount, where the page the location names has to win.
+  const unlistedListKey =
+    loadedPlayList === "None"
+      ? JSON.stringify([unlistedView, unlistedSaved, unlistedFilter ?? {}])
+      : "";
+  const lastUnlistedListKey = useRef(unlistedListKey);
+  useEffect(() => {
+    if (lastUnlistedListKey.current === unlistedListKey) return;
+    lastUnlistedListKey.current = unlistedListKey;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the page state follows the open list, as it does for subListIndex below
+    if (unlistedListKey) handleChangePage(null, 0);
+  }, [unlistedListKey, handleChangePage]);
 
   /**
    * Drops the `v=` the location carries, once it is clear the app cannot show
@@ -1012,6 +1034,10 @@ SubList.propTypes = {
   onBack: PropTypes.func,
   onOpenAddDialog: PropTypes.func,
   activePlaylistTitle: PropTypes.string,
+  unlistedView: PropTypes.string,
+  unlistedSaved: PropTypes.bool,
+  unlistedFilter: PropTypes.object,
+  setUnlistedFilter: PropTypes.func,
 };
 
 function SubListFab({ selectedItems, clear, download, mobileBackMode }) {

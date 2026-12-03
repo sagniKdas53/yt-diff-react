@@ -162,3 +162,53 @@ describe("useSubListRows", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("useSubListRows — Unlisted groups", () => {
+  const lastBody = () => api.post.mock.calls.at(-1)[1];
+
+  it("All unlisted asks for the whole list", async () => {
+    api.post.mockResolvedValue(page([]));
+    renderRows({ loadedPlayList: "None" });
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(lastBody()).not.toHaveProperty("view");
+    expect(lastBody()).not.toHaveProperty("filter");
+  });
+
+  it("a group sends its view, and Archive's split rides in the filter", async () => {
+    api.post.mockResolvedValue(page([]));
+    renderRows({
+      loadedPlayList: "None",
+      view: "archive",
+      saved: false,
+      filter: { site: "youtube" },
+    });
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(lastBody()).toMatchObject({
+      url: "None",
+      view: "archive",
+      filter: { site: "youtube", saved: false },
+    });
+  });
+
+  it("a group never reaches a real playlist's request", async () => {
+    api.post.mockResolvedValue(page([]));
+    renderRows({ view: "clips", filter: { site: "youtube" } });
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(lastBody()).not.toHaveProperty("view");
+    expect(lastBody()).not.toHaveProperty("filter");
+  });
+
+  it("an equal filter rebuilt as a new object does not refetch", async () => {
+    api.post.mockResolvedValue(page([]));
+    const { rerender } = renderRows({
+      loadedPlayList: "None",
+      filter: { site: "a" },
+    });
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    rerender(<Harness {...defaults} loadedPlayList="None" filter={{ site: "a" }} />);
+    await act(async () => {});
+    expect(api.post).toHaveBeenCalledTimes(1);
+    rerender(<Harness {...defaults} loadedPlayList="None" filter={{ site: "b" }} />);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+  });
+});
