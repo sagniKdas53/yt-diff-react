@@ -2,6 +2,8 @@ import "@testing-library/jest-dom";
 import * as matchers from "@testing-library/jest-dom/matchers";
 import { expect, afterEach, beforeEach, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
+import { forgetPlaylistsPage } from "../src/lib/playlistsPageCache.js";
+import { forgetUnlistedGroups } from "../src/hooks/useUnlistedGroups.js";
 
 // Every `waitFor` in this project inherits this ceiling, and one second is not
 // enough once the coverage instrumentation has every core busy: renders cost
@@ -53,6 +55,10 @@ beforeEach(() => {
 
 // Clean up DOM after each test
 afterEach(() => {
+  // The left panel remembers its last answers across mounts; a test must not
+  // start from what the previous one was shown.
+  forgetPlaylistsPage();
+  forgetUnlistedGroups();
   cleanup();
 });
 

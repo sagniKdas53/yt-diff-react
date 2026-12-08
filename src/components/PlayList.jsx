@@ -44,6 +44,11 @@ import { useApiClient } from "../hooks/useApiClient.js";
 import { DEFAULT_PLAYLIST_PAGE_SIZE } from "../router/routes.js";
 import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
+import {
+  cachedPlaylistsPage,
+  playlistsPageKey,
+  rememberPlaylistsPage,
+} from "../lib/playlistsPageCache.js";
 import PlayListItemRow from "./PlayListItemRow.jsx";
 import UnlistedGroups from "./UnlistedGroups.jsx";
 import AddUrlsDialog from "./AddUrlsDialog.jsx";
@@ -114,11 +119,14 @@ function PlaylistsTable({
   );
   const [page, setPage] = useState(() => initialPage);
   const [rowsPerPage, setRowsPerPage] = useState(() => initialRowsPerPage);
-  // actual table data
-  const [items, setItems] = useState([]);
-  const [totalItems, setTotalItems] = useState(0);
+  // actual table data, seeded from the last answer when it is for this page
+  const [cachedPage] = useState(() =>
+    cachedPlaylistsPage(playlistsPageKey(start, stop, "1", "1", "")),
+  );
+  const [items, setItems] = useState(() => cachedPage?.rows ?? []);
+  const [totalItems, setTotalItems] = useState(() => cachedPage?.count ?? 0);
   // Until the first answer, an empty table means "not yet", not "none".
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => cachedPage !== null);
   // dialog stuff
   const [open, setOpen] = useState(false);
   // Long-button
@@ -244,6 +252,11 @@ function PlaylistsTable({
         });
 
         if (active) {
+          rememberPlaylistsPage(
+            playlistsPageKey(start, stop, sort, order, query),
+            json_data["rows"],
+            json_data["count"],
+          );
           setItems(json_data["rows"]);
           setTotalItems(json_data["count"]);
           setLoaded(true);

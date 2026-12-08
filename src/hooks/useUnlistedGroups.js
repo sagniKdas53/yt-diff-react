@@ -28,6 +28,21 @@ export const UNLISTED_GROUPS = Object.freeze([
 ]);
 
 /**
+ * The last summary and channel page this hook was answered with. The panel is
+ * unmounted whenever UNLISTED is switched off, so without this every switch
+ * back would start from blank counts. Shown only until the next answer.
+ *
+ * @type {{summary: ?import("../api/generated/apiTypes.js").LibrarySummaryResponse, page: ?{key: string, rows: import("../api/generated/apiTypes.js").GetplayResponse["rows"], count: number}}}
+ */
+const lastSeen = { summary: null, page: null };
+
+/** Forgets what was last shown. For tests, which share one module. */
+export function forgetUnlistedGroups() {
+  lastSeen.summary = null;
+  lastSeen.page = null;
+}
+
+/**
  * What the Unlisted groups list shows: the per-group counts and one page of
  * the channels the filing job made.
  *
@@ -46,12 +61,18 @@ export const UNLISTED_GROUPS = Object.freeze([
  * @param {string} deps.query - Narrows channels by name.
  */
 export function useUnlistedGroups({ api, reFetch, start, stop, query }) {
+  const pageKey = `${start}:${stop}:${query}`;
+  // Seeded from what the panel showed last time, so switching back to
+  // Unlisted draws its counts and channels at once instead of blank rows.
+  const cachedPage = lastSeen.page?.key === pageKey ? lastSeen.page : null;
   /** @type {[?import("../api/generated/apiTypes.js").LibrarySummaryResponse, Function]} */
-  const [summary, setSummary] = useState(null);
+  const [summary, setSummary] = useState(() => lastSeen.summary);
   const [channels, setChannels] = useState(
-    /** @type {import("../api/generated/apiTypes.js").GetplayResponse["rows"]} */ ([]),
+    /** @type {import("../api/generated/apiTypes.js").GetplayResponse["rows"]} */ (
+      cachedPage?.rows ?? []
+    ),
   );
-  const [channelCount, setChannelCount] = useState(0);
+  const [channelCount, setChannelCount] = useState(cachedPage?.count ?? 0);
   const [channelsFailed, setChannelsFailed] = useState(false);
 
   useEffect(() => {
@@ -59,7 +80,9 @@ export function useUnlistedGroups({ api, reFetch, start, stop, query }) {
     api
       .post("/library/summary", {})
       .then((json) => {
-        if (active) setSummary(json);
+        if (!active) return;
+        lastSeen.summary = json;
+        setSummary(json);
       })
       .catch(() => {
         if (active) setSummary(null);
@@ -75,8 +98,11 @@ export function useUnlistedGroups({ api, reFetch, start, stop, query }) {
       .post("/getplay", { origin: "auto", start, stop, query })
       .then((json) => {
         if (!active) return;
-        setChannels(json.rows ?? []);
-        setChannelCount(json.count ?? 0);
+        const rows = json.rows ?? [];
+        const count = json.count ?? 0;
+        lastSeen.page = { key: `${start}:${stop}:${query}`, rows, count };
+        setChannels(rows);
+        setChannelCount(count);
         setChannelsFailed(false);
       })
       .catch(() => {
@@ -96,6 +122,7 @@ export function useUnlistedGroups({ api, reFetch, start, stop, query }) {
       rows.filter((row) => row.playlistUrl !== playlistUrl),
     );
     setChannelCount((count) => Math.max(0, count - 1));
+    lastSeen.page = null;
   }, []);
 
   return { summary, channels, channelCount, channelsFailed, removeChannel };

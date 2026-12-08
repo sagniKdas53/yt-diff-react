@@ -51,6 +51,20 @@ describe("PlayList Component (Desktop)", () => {
     vi.restoreAllMocks();
   });
 
+  test("a remount shows the last rows while its request is out", async () => {
+    globalThis.fetch.mockResolvedValueOnce(mockResponse(mockPlaylists));
+    const first = renderPlayList();
+    await screen.findByText("Awesome Playlist 1");
+    first.unmount();
+
+    // As switching UNLISTED off does: the table mounts again, and its request
+    // has not answered yet.
+    globalThis.fetch.mockReturnValueOnce(new Promise(() => {}));
+    renderPlayList();
+    expect(screen.getByText("Awesome Playlist 1")).toBeInTheDocument();
+    expect(screen.getByText("Awesome Playlist 2")).toBeInTheDocument();
+  });
+
   test("fetches and renders playlists on mount", async () => {
     globalThis.fetch.mockResolvedValueOnce(mockResponse(mockPlaylists));
 
