@@ -1,6 +1,9 @@
 import { createContext, useState, useCallback, useMemo } from "react";
 import PropTypes from "prop-types";
 
+import { forgetUnlistedGroups } from "../hooks/useUnlistedGroups.js";
+import { forgetPlaylistsPage } from "../lib/playlistsPageCache.js";
+
 /**
  * The shape `useContext(AuthContext)` returns.
  *
@@ -93,6 +96,12 @@ export const AuthProvider = ({ children }) => {
       } else {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(EXPIRY_KEY);
+      }
+      // The left panel's last answers belong to this session. Without a
+      // token they are dropped, so the next sign-in can't be shown them.
+      if (!newToken) {
+        forgetPlaylistsPage();
+        forgetUnlistedGroups();
       }
     },
     [],
