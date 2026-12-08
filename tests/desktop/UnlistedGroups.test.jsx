@@ -101,13 +101,42 @@ describe("UnlistedGroups", () => {
     vi.useRealTimers();
   });
 
+  test("the header keeps the playlist table's four columns", async () => {
+    renderGroups();
+    await screen.findByText("Channel 1");
+    const header = screen.getAllByRole("row")[0];
+    const cells = within(header).getAllByRole("columnheader");
+    expect(cells).toHaveLength(4);
+    expect(cells[2]).toHaveTextContent("Videos");
+    expect(cells[3]).toHaveTextContent("Load");
+    // A channel's video count sits over its Watch select, as a playlist's
+    // last-checked time does.
+    const row = screen.getByText("Channel 1").closest("tr");
+    expect(within(row).getByTestId("group-count")).toHaveTextContent("6");
+  });
+
+  test("a remount shows the last counts and channels at once", async () => {
+    const first = renderGroups();
+    await screen.findByText("Channel 1");
+    await waitFor(() =>
+      expect(screen.getAllByTestId("group-count")[0]).toHaveTextContent("581"),
+    );
+    first.unmount();
+
+    // Switching UNLISTED back on: nothing has answered yet.
+    globalThis.fetch = vi.fn(() => new Promise(() => {}));
+    renderGroups();
+    expect(screen.getAllByTestId("group-count")[0]).toHaveTextContent("581");
+    expect(screen.getByText("Channel 1")).toBeInTheDocument();
+  });
+
   test("the groups list shows six groups then the channels", async () => {
     renderGroups();
     await screen.findByText("Channel 1");
     const labels = screen
       .getAllByRole("row")
       .slice(1)
-      .map((row) => within(row).getAllByRole("cell")[0].textContent);
+      .map((row) => within(row).getAllByRole("cell")[1].textContent);
     expect(labels).toEqual([
       "All unlisted",
       "Inbox",

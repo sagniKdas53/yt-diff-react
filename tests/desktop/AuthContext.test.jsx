@@ -2,6 +2,10 @@ import React, { useContext } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, test, expect, beforeEach } from "vitest";
 import { AuthContext, AuthProvider } from "../../src/contexts/AuthContext";
+import {
+  cachedPlaylistsPage,
+  rememberPlaylistsPage,
+} from "../../src/lib/playlistsPageCache.js";
 
 /** Surfaces the context so the test can read the token and drive the setters. */
 function Probe() {
@@ -81,6 +85,16 @@ describe("AuthContext (Desktop)", () => {
 
     expect(screen.getByTestId("token")).toHaveTextContent("none");
     expect(localStorage.getItem("ytdiff_token")).toBeNull();
+  });
+
+  test("logout forgets the playlists the last session was shown", () => {
+    localStorage.setItem("ytdiff_token", "stored_token");
+    rememberPlaylistsPage("k", [{ title: "Theirs" }], 1);
+    renderProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "logout" }));
+
+    expect(cachedPlaylistsPage("k")).toBeNull();
   });
 
   test("stores the expiry alongside the token", () => {

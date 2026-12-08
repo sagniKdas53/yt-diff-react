@@ -9,6 +9,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
+import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import Table from "@mui/material/Table";
@@ -17,6 +18,7 @@ import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TablePagination from "@mui/material/TablePagination";
+import TableSortLabel from "@mui/material/TableSortLabel";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
@@ -47,28 +49,57 @@ const ROW_SX = {
 const NO_REPORT = () => {};
 
 /**
- * One row: a name, its count, and the LIST button the playlist rows use,
- * marked the same way when its list is the one open.
+ * The Watch cell's box in a playlist row, so a row here is as tall and as wide
+ * as one there and the LIST buttons line up when UNLISTED is switched.
+ */
+const WATCH_BOX_SX = { m: 0, minWidth: 80, minHeight: 45 };
+
+/**
+ * One row, in the playlist rows' four columns: an empty ID slot, the name, a
+ * Watch slot holding the count (or a channel's Watch select), and the LIST
+ * button the playlist rows use, marked the same way when its list is open.
  *
  * @param {{label: string, count?: number, open: boolean, onLoad: () => void, children?: import("react").ReactNode}} props
  */
 function GroupRow({ label, count, open, onLoad, children }) {
   return (
     <TableRow hover selected={open} tabIndex={-1} sx={ROW_SX}>
+      <TableCell align="left" style={{ paddingInlineEnd: "0px" }} />
       <TableCell
         align="left"
         sx={{ width: "75%" }}
-        style={{ overflow: "hidden", textOverflow: "ellipsis" }}
+        style={{
+          paddingInline: "0px",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
       >
         {label}
       </TableCell>
-      <TableCell align="right" style={{ paddingInlineEnd: "0px" }}>
-        <Typography variant="body2" component="span" data-testid="group-count">
-          {count ?? ""}
-        </Typography>
-      </TableCell>
-      <TableCell align="right" style={{ paddingInlineEnd: "0px" }}>
-        {children}
+      <TableCell
+        align="right"
+        style={{ paddingInlineEnd: "0px", paddingTop: "0px" }}
+      >
+        {children ?? (
+          <Box
+            sx={{
+              ...WATCH_BOX_SX,
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              pb: "4px",
+              boxSizing: "border-box",
+            }}
+          >
+            <Typography
+              variant="body2"
+              component="span"
+              data-testid="group-count"
+            >
+              {count ?? ""}
+            </Typography>
+          </Box>
+        )}
       </TableCell>
       <TableCell align="center" style={{ paddingInline: "8px" }}>
         <Button
@@ -107,9 +138,15 @@ const NO_URL_REASON =
  */
 function ChannelWatch({ channel, onChoose }) {
   const disabled = !channel.channelUrl;
+  const labelId = `watch-${channel.playlistUrl}-label`;
   const select = (
-    <FormControl variant="standard" sx={{ m: 0, minWidth: 80 }} size="small">
+    <FormControl variant="standard" sx={WATCH_BOX_SX} size="small">
+      <InputLabel id={labelId}>
+        <span data-testid="group-count">{channel.videoCount ?? ""}</span>
+        {" videos"}
+      </InputLabel>
       <Select
+        labelId={labelId}
         value="N/A"
         disabled={disabled}
         inputProps={{ "aria-label": `Watch ${channel.title}` }}
@@ -140,6 +177,8 @@ function ChannelWatch({ channel, onChoose }) {
 
 ChannelWatch.propTypes = {
   channel: PropTypes.shape({
+    playlistUrl: PropTypes.string,
+    videoCount: PropTypes.number,
     title: PropTypes.string,
     channelUrl: PropTypes.string,
   }).isRequired,
@@ -285,7 +324,23 @@ export default function UnlistedGroups({
         <Table stickyHeader size="small" aria-label="Unlisted groups">
           <TableHead>
             <TableRow>
-              <TableCell colSpan={4} style={{ paddingInline: "8px" }}>
+              {/* The playlists table's four header cells, so the columns
+                  stay put when UNLISTED is switched. The ID label is kept,
+                  hidden, only to hold that column at the same width. */}
+              <TableCell align="justify" style={{ paddingInlineEnd: "0px" }}>
+                <TableSortLabel
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  sx={{ visibility: "hidden" }}
+                >
+                  ID
+                </TableSortLabel>
+              </TableCell>
+              <TableCell
+                align="left"
+                sx={{ width: { xs: "50%", sm: "60%", md: "75%" } }}
+                style={{ paddingInline: "0px" }}
+              >
                 <TextField
                   id="unlisted-search-input"
                   label="Group or channel"
@@ -310,6 +365,15 @@ export default function UnlistedGroups({
                   }}
                 />
               </TableCell>
+              <TableCell align="center" style={{ paddingInlineEnd: "0px" }}>
+                Videos
+              </TableCell>
+              <TableCell
+                align="center"
+                style={{ paddingInline: "8px", paddingTop: "4px" }}
+              >
+                Load
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -332,7 +396,6 @@ export default function UnlistedGroups({
               <GroupRow
                 key={channel.playlistUrl}
                 label={channel.title}
-                count={channel.videoCount}
                 open={playListUrl === channel.playlistUrl}
                 onLoad={() => onOpenChannel(channel.playlistUrl, channel.title)}
               >
