@@ -239,6 +239,23 @@ describe("App — routing (Desktop)", () => {
     );
   });
 
+  test("Open on a newly added video opens All unlisted, without the old group or filters", async () => {
+    globalThis.history.replaceState(
+      null,
+      "",
+      "#/unlisted?view=archive&saved=1&site=youtube&vp=3",
+    );
+    await renderApp();
+
+    await fire("listing-single-item-complete", {
+      url: "https://yt/watch?v=new",
+      title: "New video",
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+
+    await waitFor(() => expect(globalThis.location.hash).toBe("#/unlisted"));
+  });
+
   describe("pagination in the location", () => {
     test("a link to a playlist on page 26 opens the list on page 26", async () => {
       // The bug this covers: the right panel honoured the link and the left

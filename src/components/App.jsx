@@ -324,6 +324,12 @@ export default function App() {
         playlistUrl: url,
         videoUrl: null,
         videoPage: options.videoPage ?? 0,
+        // Opening Unlisted from a toast means All unlisted, as the groups
+        // list's own row does: a group or filter left over from before would
+        // hide the video the toast is about.
+        ...(url === UNLISTED
+          ? { view: null, saved: null, filter: NO_FILTER }
+          : {}),
       }),
     [navigate],
   );
@@ -824,6 +830,7 @@ export default function App() {
     unlistedSaved: routeSaved,
     unlistedFilter: routeFilter,
     setUnlistedFilter,
+    onLibraryChanged: setReFetchPlaylist,
   };
 
   // renders mobile main with slide navigation

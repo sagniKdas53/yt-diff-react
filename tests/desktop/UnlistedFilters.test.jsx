@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import SubList from "../../src/components/SubList.jsx";
 import { NO_FILTER } from "../../src/router/routes.js";
 import {
+  ContextHarness,
   makeContexts,
   mockResponse,
   renderWithContexts,
@@ -151,6 +152,31 @@ describe("Unlisted filters", () => {
     await waitFor(() =>
       expect(bodiesFor("/library/facets").at(-1)).toEqual({ view: "clips" }),
     );
+  });
+
+  test("a new reFetch token, as a delete sends, fetches the facets again", async () => {
+    const { rerender } = renderHarness();
+    await waitFor(() => expect(bodiesFor("/library/facets")).toHaveLength(1));
+    rerender(
+      <ContextHarness contexts={contexts}>
+        <Harness onFilter={onFilter} reFetch="r2" />
+      </ContextHarness>,
+    );
+    await waitFor(() => expect(bodiesFor("/library/facets")).toHaveLength(2));
+  });
+
+  test("deleting a video tells the app, so the Unlisted counts refresh", async () => {
+    const onLibraryChanged = vi.fn();
+    const setReFetch = vi.fn();
+    renderHarness({ onLibraryChanged, setReFetch });
+    fireEvent.click(
+      await screen.findByLabelText("remove video from playlist"),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onLibraryChanged).toHaveBeenCalledTimes(1));
+    expect(bodiesFor("/delsub")).toHaveLength(1);
+    // The same token the list itself refetches on.
+    expect(onLibraryChanged).toHaveBeenCalledWith(setReFetch.mock.calls[0][0]);
   });
 
   test("choosing a site refetches with it and resets to page 1", async () => {

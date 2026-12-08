@@ -207,6 +207,51 @@ describe("UnlistedGroups", () => {
     expect(onPaginationChange).toHaveBeenCalledWith(1, 10);
   });
 
+  test("searching from a later page puts the route back on page 1", async () => {
+    const onPaginationChange = vi.fn();
+    routeFetch({ count: 25 });
+    renderGroups({ initialPage: 1, onPaginationChange });
+    await screen.findByText("Channel 1");
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByLabelText("Group or channel"), {
+      target: { value: "chan" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    vi.useRealTimers();
+    expect(onPaginationChange).toHaveBeenCalledWith(0, 10);
+    await waitFor(() =>
+      expect(bodiesFor("/getplay").at(-1)).toMatchObject({
+        query: "chan",
+        start: 0,
+      }),
+    );
+  });
+
+  test("clearing the search from a later page puts the route back on page 1", async () => {
+    const onPaginationChange = vi.fn();
+    routeFetch({ count: 25 });
+    renderGroups({ initialPage: 1, onPaginationChange });
+    await screen.findByText("Channel 1");
+    fireEvent.change(screen.getByLabelText("Group or channel"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear the filter" }));
+    expect(onPaginationChange).toHaveBeenCalledWith(0, 10);
+  });
+
+  test("a search on page 1 leaves the route alone", async () => {
+    const onPaginationChange = vi.fn();
+    renderGroups({ onPaginationChange });
+    await screen.findByText("Channel 1");
+    fireEvent.change(screen.getByLabelText("Group or channel"), {
+      target: { value: "x" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear the filter" }));
+    expect(onPaginationChange).not.toHaveBeenCalled();
+  });
+
   test("Back restores the channel page without a remount", async () => {
     routeFetch({ count: 25 });
     const { rerender } = renderGroups({ initialPage: 1 });

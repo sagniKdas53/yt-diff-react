@@ -81,6 +81,25 @@ describe("useSocketEvents (Desktop)", () => {
     });
   });
 
+  test("a finished download refreshes the Unlisted counts, coalesced", () => {
+    vi.useFakeTimers();
+    try {
+      const setReFetchPlaylist = vi.fn();
+      render(<Harness setReFetchPlaylist={setReFetchPlaylist} />);
+      act(() => {
+        socket.emitTo("download-done", { url: "https://e.com/a", title: "A" });
+        socket.emitTo("download-done", { url: "https://e.com/b", title: "B" });
+      });
+      expect(setReFetchPlaylist).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(setReFetchPlaylist).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("reports a complete download as not partial", () => {
     render(<Harness />);
 

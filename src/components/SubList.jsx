@@ -72,6 +72,13 @@ const NO_ROUTER = () => {};
  */
 const NO_REPORT = () => {};
 
+/**
+ * The default `onLibraryChanged`, a module constant for the same reason.
+ *
+ * @type {(tag: string) => void}
+ */
+const NO_CHANGE_REPORT = () => {};
+
 function SubList({
   setPlayListUrl,
   loadedPlayList,
@@ -104,6 +111,9 @@ function SubList({
   unlistedSaved = null,
   unlistedFilter,
   setUnlistedFilter,
+  // Told when this list deletes videos, so what counts them elsewhere (the
+  // Unlisted groups and the playlist list) fetches again.
+  onLibraryChanged = NO_CHANGE_REPORT,
 }) {
   const { setSnack, addNotification } = useContext(NotificationContext);
   const { activeDownloads, queuedItems, queueDownloads } =
@@ -629,15 +639,24 @@ function SubList({
 
       setSnack("Video deleted successfully.", "success");
       addNotification(`Deleted ${title ? title : videoUrl}`, "info");
-      setReFetch(
-        "delete-sublist-item" + playListUrl + videoUrl + Date.now().toString(),
-      );
+      const tag =
+        "delete-sublist-item" + playListUrl + videoUrl + Date.now().toString();
+      setReFetch(tag);
+      // The Unlisted group counts and the playlist list follow their own
+      // token, so a delete here has to say so or they keep the old count.
+      onLibraryChanged(tag);
       setSubListIndex(start); // Reset to start index after deletion
     } catch (_error) {
       setSnack(`Failed to delete: ${title ? title : videoUrl}`, "error");
       addNotification(`Failed to delete: ${title ? title : videoUrl}`, "error");
     }
   };
+
+  /** A row's missing extras turned up: read the page again to pick them up. */
+  const reReadAfterExtras = useCallback(
+    (videoUrl) => setReFetch("extras-recovered-" + videoUrl + Date.now()),
+    [setReFetch],
+  );
 
   useDependencyLogger(
     {
@@ -896,6 +915,7 @@ function SubList({
                     saved={unlistedSaved}
                     filter={unlistedFilter ?? NO_FILTER}
                     onChange={setUnlistedFilter}
+                    reFetch={reFetch}
                   />
                 </TableCell>
               )}
@@ -965,6 +985,7 @@ function SubList({
                     onDeleteDB={handleDeleteDB}
                     onDownloadFile={getFileAndDownload}
                     onQueueDownload={queueOne}
+                    onExtrasRecovered={reReadAfterExtras}
                   />
                 </Grid>
               );
@@ -1160,6 +1181,7 @@ SubList.propTypes = {
   unlistedSaved: PropTypes.bool,
   unlistedFilter: PropTypes.object,
   setUnlistedFilter: PropTypes.func,
+  onLibraryChanged: PropTypes.func,
 };
 
 function SubListFab({ selectedItems, clear, download, mobileBackMode }) {
