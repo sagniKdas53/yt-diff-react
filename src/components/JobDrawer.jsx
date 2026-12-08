@@ -450,6 +450,32 @@ const MemoJobGroup = memo(JobGroup);
  *   `enabled` is whether there is a session to poll with; without one there is
  *   no queue to read, so the button is not rendered at all.
  */
+/**
+ * A visually hidden polite status region, for what the drawer says aloud.
+ */
+function StatusRegion({ children }) {
+  return (
+    <Box
+      role="status"
+      aria-live="polite"
+      sx={{
+        position: "absolute",
+        width: 1,
+        height: 1,
+        overflow: "hidden",
+        clip: "rect(0 0 0 0)",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
+StatusRegion.propTypes = {
+  children: PropTypes.node,
+};
+
 export default function JobDrawer({ enabled, badgeColor }) {
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState(null);
@@ -530,20 +556,7 @@ export default function JobDrawer({ enabled, badgeColor }) {
 
   return (
     <>
-      <Box
-        role="status"
-        aria-live="polite"
-        sx={{
-          position: "absolute",
-          width: 1,
-          height: 1,
-          overflow: "hidden",
-          clip: "rect(0 0 0 0)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {announcement}
-      </Box>
+      <StatusRegion>{announcement}</StatusRegion>
       <Button
         onClick={() => setOpen(true)}
         color="inherit"
@@ -568,6 +581,10 @@ export default function JobDrawer({ enabled, badgeColor }) {
         </Typography>
       </Button>
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
+        {/* The open drawer is modal: it hides the page, and the region above
+            with it, from screen readers. This one is inside, so a download
+            that finishes while the queue is open is still said. */}
+        <StatusRegion>{announcement}</StatusRegion>
         <Box
           sx={{
             width: 360,

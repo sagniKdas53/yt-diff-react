@@ -379,6 +379,60 @@ describe("SubListItemCard Component (Desktop)", () => {
       });
     });
 
+    test("tells the list to read the row again once an extra turns up", async () => {
+      const onExtrasRecovered = vi.fn();
+      globalThis.fetch.mockResolvedValue(
+        mockResponse({
+          url: "https://youtube.com/watch?v=789",
+          status: "recovered",
+          recovered: ["subtitles"],
+          stillMissing: ["thumbnail"],
+          reason: null,
+        }),
+      );
+      renderWithContexts(
+        <SubListItemCard
+          {...defaultProps}
+          element={partialRow(["subtitles", "thumbnail"], "rate-limited")}
+          onExtrasRecovered={onExtrasRecovered}
+        />,
+        { contexts: makeContexts() },
+      );
+      fireEvent.click(await openMenu());
+      await waitFor(() =>
+        expect(onExtrasRecovered).toHaveBeenCalledWith(
+          "https://youtube.com/watch?v=789",
+        ),
+      );
+    });
+
+    test("does not re-read the row when nothing turned up", async () => {
+      const onExtrasRecovered = vi.fn();
+      globalThis.fetch.mockResolvedValue(
+        mockResponse({
+          url: "https://youtube.com/watch?v=789",
+          status: "unchanged",
+          recovered: [],
+          stillMissing: ["subtitles"],
+          reason: null,
+        }),
+      );
+      renderWithContexts(
+        <SubListItemCard
+          {...defaultProps}
+          element={partialRow(["subtitles"], "rate-limited")}
+          onExtrasRecovered={onExtrasRecovered}
+        />,
+        { contexts: makeContexts() },
+      );
+      fireEvent.click(await openMenu());
+      await screen.findByText(/partial: subtitles/);
+      await waitFor(() =>
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1),
+      );
+      expect(onExtrasRecovered).not.toHaveBeenCalled();
+    });
+
     test("does not fire a second request while one is in flight", async () => {
       let release;
       renderPartial(partialRow(["subtitles"], "rate-limited"));

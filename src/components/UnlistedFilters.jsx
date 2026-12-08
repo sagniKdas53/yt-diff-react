@@ -60,10 +60,12 @@ const NO_FACETS = Object.freeze({
  * filters, from `/library/facets`. `creatorQuery` narrows the creator list as
  * you type, since a pile can hold thousands of creators.
  */
-function useFacets({ view, saved, filter, creatorQuery }) {
+function useFacets({ view, saved, filter, creatorQuery, reFetch }) {
   const api = useApiClient();
   const [facets, setFacets] = useState(NO_FACETS);
-  const key = JSON.stringify({ view, saved, filter, creatorQuery });
+  // `reFetch` is the video list's token: a video added or deleted changes the
+  // counts the menus show, so they are fetched again with the list.
+  const key = JSON.stringify({ view, saved, filter, creatorQuery, reFetch });
 
   useEffect(() => {
     let active = true;
@@ -150,6 +152,7 @@ export default function UnlistedFilters({
   saved = null,
   filter = NO_FILTER,
   onChange,
+  reFetch = "",
 }) {
   const narrow = useMediaQuery("(max-width:899.95px)");
   const [menu, setMenu] = useState(
@@ -161,7 +164,7 @@ export default function UnlistedFilters({
   const [creatorInput, setCreatorInput] = useState("");
   const [creatorQuery, setCreatorQuery] = useState("");
 
-  const facets = useFacets({ view, saved, filter, creatorQuery });
+  const facets = useFacets({ view, saved, filter, creatorQuery, reFetch });
 
   const debouncedCreator = useMemo(
     () => debounce((value) => setCreatorQuery(value.trim()), 300),
@@ -414,4 +417,5 @@ UnlistedFilters.propTypes = {
   saved: PropTypes.bool,
   filter: PropTypes.object,
   onChange: PropTypes.func.isRequired,
+  reFetch: PropTypes.string,
 };

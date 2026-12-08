@@ -109,6 +109,9 @@ function formatExpiry(botExpiresAt) {
  * @property {(saveDirectory: string, fileName: string) => void} onDownloadFile
  * @property {(index: number) => (void | Promise<unknown>)} [onQueueDownload]
  *   Queues this one video, for a row with no file yet.
+ * @property {(videoUrl: string) => void} [onExtrasRecovered]
+ *   Told when "Fetch missing extras" got a file, so the list reads the row
+ *   again and the new subtitles or thumbnail are found.
  */
 
 /**
@@ -139,6 +142,7 @@ const SubListItemCard = memo(
     onDeleteDB,
     onDownloadFile,
     onQueueDownload,
+    onExtrasRecovered,
   }) {
     const theme = useTheme();
     /** @type {RowMeta} */
@@ -249,6 +253,15 @@ const SubListItemCard = memo(
           ? result.stillMissing
           : [];
         setLocalMissing({ key: serverKey, value: stillMissing });
+        // The files that turned up are in the database now, not in this row:
+        // without a fresh read the player still finds no subtitles.
+        if (
+          onExtrasRecovered &&
+          Array.isArray(result.recovered) &&
+          result.recovered.length > 0
+        ) {
+          onExtrasRecovered(meta.videoUrl);
+        }
 
         if (stillMissing.length === 0) {
           const recovered = Array.isArray(result.recovered)
@@ -609,6 +622,7 @@ SubListItemCard.propTypes = {
   onDeleteDB: PropTypes.func.isRequired,
   onDownloadFile: PropTypes.func.isRequired,
   onQueueDownload: PropTypes.func,
+  onExtrasRecovered: PropTypes.func,
 };
 
 export default SubListItemCard;

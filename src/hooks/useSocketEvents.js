@@ -283,6 +283,10 @@ export function useSocketEvents({
       };
       setSnack(`${data.title}`, "success");
       addNotification(`Downloaded: ${data.title}`, "success");
+      // A saved video moves from Archive's links-only count to its saved one,
+      // and those counts follow the playlist token. Downloads finish in runs,
+      // so this goes through the same trailing timer a batch re-index uses.
+      scheduleBatchPlaylistRefetch("download-done-" + data.url);
     };
 
     const onDownloadFailed = (data) => {

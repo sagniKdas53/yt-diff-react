@@ -28,6 +28,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { NotificationContext } from "../contexts/NotificationContext";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { useLatest } from "../hooks/useLatest.js";
 import {
   UNLISTED_GROUPS,
   useUnlistedGroups,
@@ -192,13 +193,23 @@ export default function UnlistedGroups({
     query,
   });
 
+  /**
+   * A new search starts on the first page, and the route is told so: left on
+   * the old page, a reload or Back would land somewhere the search never was.
+   * Read through a box because the debounced call below is made once.
+   */
+  const toFirstPage = useLatest(() => {
+    setPage(0);
+    if (page !== 0) onPaginationChange(0, rowsPerPage);
+  });
+
   const debouncedQuery = useMemo(
     () =>
       debounce((value) => {
         setQuery(value.trim());
-        setPage(0);
+        toFirstPage.current();
       }, 500),
-    [],
+    [toFirstPage],
   );
   useEffect(() => () => debouncedQuery.cancel(), [debouncedQuery]);
 
@@ -210,7 +221,7 @@ export default function UnlistedGroups({
     debouncedQuery.cancel();
     setLocalQuery("");
     setQuery("");
-    setPage(0);
+    toFirstPage.current();
   };
 
   const handleChangePage = useCallback(

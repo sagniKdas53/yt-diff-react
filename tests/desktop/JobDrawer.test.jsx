@@ -483,8 +483,15 @@ describe("JobDrawer", () => {
     });
 
     // The drawer is modal, so the page behind it is hidden from the
-    // accessibility tree while it is open; the region is still there.
-    const status = () => screen.getByRole("status", { hidden: true });
+    // accessibility tree while it is open. Queried without `hidden`, so this
+    // finds only a region a screen reader can still hear: the drawer's own.
+    const status = () => screen.getByRole("status");
+
+    test("with the drawer closed, the page's region is the one heard", async () => {
+      renderDrawer();
+      await screen.findByRole("button", { name: /Downloads/i });
+      expect(screen.getAllByRole("status")).toHaveLength(1);
+    });
 
     test("a finished download is announced", async () => {
       await open();
