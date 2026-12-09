@@ -1,4 +1,10 @@
-import { Clear as ClearIcon } from "@mui/icons-material";
+import {
+  Clear as ClearIcon,
+  ContentCopy as ContentCopyIcon,
+  MoreVert as MoreVertIcon,
+  OpenInNew as OpenInNewIcon,
+  AccountCircle as ChannelPageIcon,
+} from "@mui/icons-material";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -10,6 +16,9 @@ import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import InputLabel from "@mui/material/InputLabel";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import Table from "@mui/material/Table";
@@ -35,7 +44,12 @@ import {
   UNLISTED_GROUPS,
   useUnlistedGroups,
 } from "../hooks/useUnlistedGroups.js";
-import { DEFAULT_PLAYLIST_PAGE_SIZE, UNLISTED } from "../router/routes.js";
+import {
+  DEFAULT_PLAYLIST_PAGE_SIZE,
+  ROOT_ROUTE,
+  UNLISTED,
+  formatRoute,
+} from "../router/routes.js";
 import { PER_PAGE_LABEL, pageSizeOptions } from "../lib/pageSizes.js";
 import TablePaginationActions from "./Pagination.jsx";
 
@@ -55,16 +69,30 @@ const NO_REPORT = () => {};
 const WATCH_BOX_SX = { m: 0, minWidth: 80, minHeight: 45 };
 
 /**
- * One row, in the playlist rows' four columns: an empty ID slot, the name, a
- * Watch slot holding the count (or a channel's Watch select), and the LIST
- * button the playlist rows use, marked the same way when its list is open.
+ * One row, in the playlist rows' four columns: the ⋮ menu where a playlist row
+ * has its ID and delete menu, the name, a Watch slot holding the count (or a
+ * channel's Watch select), and the LIST button the playlist rows use, marked
+ * the same way when its list is open.
  *
- * @param {{label: string, count?: number, open: boolean, onLoad: () => void, children?: import("react").ReactNode}} props
+ * @param {{label: string, count?: number, open: boolean, onLoad: () => void, onMenu: (event: import("react").MouseEvent<HTMLElement>) => void, children?: import("react").ReactNode}} props
  */
-function GroupRow({ label, count, open, onLoad, children }) {
+function GroupRow({ label, count, open, onLoad, onMenu, children }) {
   return (
     <TableRow hover selected={open} tabIndex={-1} sx={ROW_SX}>
-      <TableCell align="left" style={{ paddingInlineEnd: "0px" }} />
+      <TableCell align="left" style={{ paddingInlineEnd: "0px" }}>
+        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+          <Tooltip title="More options">
+            <IconButton
+              aria-label={`More options for ${label}`}
+              aria-haspopup="true"
+              onClick={onMenu}
+              sx={{ m: 0, pb: 0.3, pt: 0, px: 0 }}
+            >
+              <MoreVertIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      </TableCell>
       <TableCell
         align="left"
         sx={{ width: "75%" }}
@@ -122,8 +150,20 @@ GroupRow.propTypes = {
   count: PropTypes.number,
   open: PropTypes.bool.isRequired,
   onLoad: PropTypes.func.isRequired,
+  onMenu: PropTypes.func.isRequired,
   children: PropTypes.node,
 };
+
+/**
+ * The full address of an app location, for copying or opening in a new tab:
+ * this page's own address with the route as its fragment.
+ *
+ * @param {import("../router/routes.js").Route} route
+ */
+function linkTo(route) {
+  const { origin, pathname, search } = globalThis.location;
+  return `${origin}${pathname}${search}${formatRoute(route)}`;
+}
 
 /** The modes the playlist rows offer, less N/A, which is where a channel starts. */
 const WATCH_MODES = Object.freeze(["Start", "End", "Full"]);
@@ -209,6 +249,13 @@ export default function UnlistedGroups({
     ),
   );
   const [submitting, setSubmitting] = useState(false);
+  // The row whose ⋮ menu is open: where it is, the app link to it, and the
+  // channel's own page when it is a channel that has one.
+  const [menu, setMenu] = useState(
+    /** @type {?{anchor: HTMLElement, label: string, href: string, channelUrl: ?string}} */ (
+      null
+    ),
+  );
   const [page, setPage] = useState(initialPage);
   const [rowsPerPage, setRowsPerPage] = useState(initialRowsPerPage);
   // The page is the route's, read again whenever the route changes it: Back
@@ -308,6 +355,33 @@ export default function UnlistedGroups({
     }
   };
 
+  const openMenu = (event, label, route, channelUrl = null) =>
+    setMenu({
+      anchor: event.currentTarget,
+      label,
+      href: linkTo({ ...ROOT_ROUTE, unlistedMode: true, ...route }),
+      channelUrl,
+    });
+  const closeMenu = () => setMenu(null);
+
+  const copyLink = async () => {
+    if (!menu) return;
+    const { href, label } = menu;
+    closeMenu();
+    try {
+      await navigator.clipboard.writeText(href);
+      setSnack(`Copied the link to ${label}.`, "success");
+    } catch {
+      setSnack(`Couldn't copy the link to ${label}.`, "error");
+    }
+  };
+
+  /** Opens `url` in a new tab, without handing it this page. */
+  const openTab = (url) => {
+    closeMenu();
+    globalThis.open(url, "_blank", "noopener,noreferrer");
+  };
+
   const groupIsOpen = (group) =>
     playListUrl === UNLISTED &&
     (view ?? null) === group.view &&
@@ -383,6 +457,13 @@ export default function UnlistedGroups({
                 label={group.label}
                 count={countOf(group)}
                 open={groupIsOpen(group)}
+                onMenu={(event) =>
+                  openMenu(event, group.label, {
+                    playlistUrl: UNLISTED,
+                    view: group.view,
+                    saved: group.saved,
+                  })
+                }
                 onLoad={() =>
                   onOpenGroup({
                     view: group.view,
@@ -397,6 +478,14 @@ export default function UnlistedGroups({
                 key={channel.playlistUrl}
                 label={channel.title}
                 open={playListUrl === channel.playlistUrl}
+                onMenu={(event) =>
+                  openMenu(
+                    event,
+                    channel.title,
+                    { playlistUrl: channel.playlistUrl },
+                    channel.channelUrl ?? null,
+                  )
+                }
                 onLoad={() => onOpenChannel(channel.playlistUrl, channel.title)}
               >
                 <ChannelWatch channel={channel} onChoose={chooseWatch} />
@@ -416,6 +505,35 @@ export default function UnlistedGroups({
         onRowsPerPageChange={handleChangeRowsPerPage}
         ActionsComponent={TablePaginationActions}
       />
+      <Menu
+        anchorEl={menu?.anchor ?? null}
+        open={menu !== null}
+        onClose={closeMenu}
+        MenuListProps={{
+          "aria-label": menu ? `Options for ${menu.label}` : "",
+        }}
+      >
+        <MenuItem onClick={() => void copyLink()}>
+          <ListItemIcon>
+            <ContentCopyIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Copy link</ListItemText>
+        </MenuItem>
+        <MenuItem onClick={() => menu && openTab(menu.href)}>
+          <ListItemIcon>
+            <OpenInNewIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Open in new tab</ListItemText>
+        </MenuItem>
+        {menu?.channelUrl && (
+          <MenuItem onClick={() => menu.channelUrl && openTab(menu.channelUrl)}>
+            <ListItemIcon>
+              <ChannelPageIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Open channel page</ListItemText>
+          </MenuItem>
+        )}
+      </Menu>
       <Dialog
         open={pendingWatch !== null}
         onClose={() => !submitting && setPendingWatch(null)}
