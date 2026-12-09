@@ -95,6 +95,33 @@ const themeObj = (theme) =>
           },
         },
       },
+      // Dark surfaces drop MUI's elevation tint (backgroundImage: "none"
+      // above), so a dialog would otherwise be the same grey as the tables
+      // behind it. It is lifted a step lighter, outlined, and shown over a
+      // darker backdrop so it reads as a layer on top of the page.
+      MuiDialog: {
+        styleOverrides: {
+          paper: theme
+            ? {}
+            : {
+                backgroundColor: "#323232",
+                border: "1px solid rgba(255, 255, 255, 0.16)",
+                boxShadow:
+                  "0 12px 40px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.5)",
+              },
+        },
+      },
+      MuiBackdrop: {
+        styleOverrides: {
+          root: theme
+            ? {}
+            : {
+                "&:not(.MuiBackdrop-invisible)": {
+                  backgroundColor: "rgba(0, 0, 0, 0.72)",
+                },
+              },
+        },
+      },
       MuiFab: {
         styleOverrides: {
           root: {
