@@ -79,8 +79,10 @@ const WATCH_BOX_SX = { m: 0, minWidth: 80, minHeight: 45 };
 function GroupRow({ label, count, open, onLoad, onMenu, children }) {
   return (
     <TableRow hover selected={open} tabIndex={-1} sx={ROW_SX}>
-      <TableCell align="left" style={{ paddingInlineEnd: "0px" }}>
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+      {/* No side padding, so the button centres on the whole column and
+          not on the header's off-centre padding box. */}
+      <TableCell align="center" style={{ paddingInline: "0px" }}>
+        <Box sx={{ display: "flex", justifyContent: "center" }}>
           <Tooltip title="More options">
             <IconButton
               aria-label={`More options for ${label}`}
