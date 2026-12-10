@@ -432,6 +432,105 @@ describe("UnlistedGroups", () => {
     ).not.toHaveAttribute("aria-disabled");
   });
 
+  describe("the ⋮ menu", () => {
+    const openMenuOf = async (label) => {
+      await screen.findByText("Channel 1");
+      fireEvent.click(
+        screen.getByRole("button", { name: `More options for ${label}` }),
+      );
+      return screen.findByRole("menu");
+    };
+    const here = () =>
+      `${globalThis.location.origin}${globalThis.location.pathname}${globalThis.location.search}`;
+
+    test("every row has one", async () => {
+      renderGroups();
+      await screen.findByText("Channel 1");
+      expect(
+        screen.getAllByRole("button", { name: /^More options for / }),
+      ).toHaveLength(8);
+    });
+
+    test("a group offers Copy link and Open in new tab only", async () => {
+      renderGroups();
+      const menu = await openMenuOf("Archive · saved");
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Copy link", "Open in new tab"]);
+    });
+
+    test("Copy link copies the group's own address", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
+      renderGroups();
+      const menu = await openMenuOf("Archive · saved");
+      fireEvent.click(within(menu).getByText("Copy link"));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(
+          `${here()}#/unlisted?view=archive&saved=1`,
+        ),
+      );
+      expect(contexts.notification.setSnack).toHaveBeenCalledWith(
+        "Copied the link to Archive · saved.",
+        "success",
+      );
+    });
+
+    test("a refused clipboard says so", async () => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+        configurable: true,
+      });
+      renderGroups();
+      const menu = await openMenuOf("Inbox");
+      fireEvent.click(within(menu).getByText("Copy link"));
+      await waitFor(() =>
+        expect(contexts.notification.setSnack).toHaveBeenCalledWith(
+          "Couldn't copy the link to Inbox.",
+          "error",
+        ),
+      );
+    });
+
+    test("a channel opens in a new tab, in Unlisted mode", async () => {
+      const open = vi.spyOn(globalThis, "open").mockReturnValue(null);
+      renderGroups();
+      const menu = await openMenuOf("Channel 1");
+      fireEvent.click(within(menu).getByText("Open in new tab"));
+      expect(open).toHaveBeenCalledWith(
+        `${here()}#/playlist/${encodeURIComponent("auto:yt:chan-1")}?in=unlisted`,
+        "_blank",
+        "noopener,noreferrer",
+      );
+      open.mockRestore();
+    });
+
+    test("a channel with a stored URL offers its channel page", async () => {
+      const open = vi.spyOn(globalThis, "open").mockReturnValue(null);
+      renderGroups();
+      const menu = await openMenuOf("Channel 2");
+      fireEvent.click(within(menu).getByText("Open channel page"));
+      expect(open).toHaveBeenCalledWith(
+        "https://www.youtube.com/channel/UC2",
+        "_blank",
+        "noopener,noreferrer",
+      );
+      open.mockRestore();
+    });
+
+    test("a channel with no stored URL has no channel page item", async () => {
+      routeFetch({ channels: [channel(1, { channelUrl: null })] });
+      renderGroups();
+      const menu = await openMenuOf("Channel 1");
+      expect(within(menu).queryByText("Open channel page")).toBeNull();
+    });
+  });
+
   test("a new reFetch token fetches both again", async () => {
     const { rerender } = renderGroups();
     await screen.findByText("Channel 1");
